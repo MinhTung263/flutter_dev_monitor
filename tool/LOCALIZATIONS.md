@@ -7,18 +7,18 @@ Tài liệu này hướng dẫn cách cập nhật, quản lý và tự động 
 ## 1. Cấu Trúc Thư Mục / Directory Structure
 
 Các tệp tin liên quan đến bản địa hóa nằm ở các đường dẫn sau:
-*   [translations.json](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/translations.json): Tệp cấu hình gốc chứa toàn bộ các bản dịch tiếng Anh (`en`) và tiếng Việt (`vi`).
+*   [translations.json](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/l10n/translations.json): Tệp cấu hình gốc chứa toàn bộ các bản dịch tiếng Anh (`en`) và tiếng Việt (`vi`).
 *   [generate_localizations.dart](file:///Users/minhtung/Development/flutter_dev_monitor/tool/generate_localizations.dart): Tập lệnh generator để tự động sinh mã Dart.
-*   [monitor_strings.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/monitor_strings.dart): *(Generated)* Trình điều phối trung tâm kiểu dữ liệu an toàn (Type-safe).
-*   [monitor_strings_en.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/monitor_strings_en.dart): *(Generated)* Map từ vựng tiếng Anh.
-*   [monitor_strings_vi.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/monitor_strings_vi.dart): *(Generated)* Map từ vựng tiếng Việt.
+*   [monitor_strings.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/l10n/monitor_strings.dart): *(Generated)* Trình điều phối trung tâm kiểu dữ liệu an toàn (Type-safe).
+*   [monitor_strings_en.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/l10n/monitor_strings_en.dart): *(Generated)* Map từ vựng tiếng Anh.
+*   [monitor_strings_vi.dart](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/l10n/monitor_strings_vi.dart): *(Generated)* Map từ vựng tiếng Việt.
 
 ---
 
 ## 2. Hướng Dẫn Sử Dụng / How to Use
 
 ### Bước 1: Cập nhật hoặc Thêm chuỗi văn bản mới
-Mở tệp [translations.json](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/translations.json) và bổ sung theo định dạng phù hợp:
+Mở tệp [translations.json](file:///Users/minhtung/Development/flutter_dev_monitor/lib/src/core/l10n/translations.json) và bổ sung theo định dạng phù hợp:
 
 #### A. Đối với chuỗi văn bản tĩnh (Static Strings):
 ```json
@@ -62,7 +62,7 @@ Sau khi lưu tệp JSON, hãy mở Terminal ở thư mục gốc của dự án 
 dart run tool/generate_localizations.dart
 ```
 
-Sau khi chạy, generator sẽ tự động viết lại các tệp `.dart` trong thư mục `lib/src/core/` tương ứng.
+Sau khi chạy, generator sẽ tự động viết lại các tệp `.dart` trong thư mục `lib/src/core/l10n/` tương ứng.
 
 ---
 

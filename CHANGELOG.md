@@ -1,3 +1,91 @@
+## 2.10.0
+
+### Accurate API time
+- **API time is now the network time**: from sending until the last byte of the response. The monitor wraps Dio's `onReceiveProgress` (the app's own callback still runs), so the time no longer includes what happens after the download: JSON decoding on the UI thread (`FusedTransformer.sync()`), interceptors added before the monitor (logging, Sentry…), waiting for the UI thread. That part is shown separately as **App processing**, flagged when it takes a frame (16 ms) or more. Before, a 200 ms request behind a slow logging interceptor showed as ~400 ms.
+- The *Timeline* tab splits the time into **Waiting for the server** (until the first byte), **Downloading** and **App processing**. WebView requests get the same split (`fetch` / XHR headers received).
+- Responses without a body (204, connection errors) keep the previous measurement.
+- WebView: a page opened by a tap (link) keeps counting interactions (same-origin `sessionStorage`), so the data it loads belongs to that tap's **Action** instead of **Ready**.
+
+### WebView requests
+- APIs called by web pages inside WebViews (`fetch`, `XMLHttpRequest`) are listed with a **Web** label, with method, status, timing, headers and bodies. Works with `webview_flutter` and `flutter_inappwebview` without app changes: the native side finds WebViews on screen and runs a recording script; only while the HUD or dashboard is visible.
+- Requests that started before the script was installed and the page load itself come from the browser's Resource Timing (URL, timing, size).
+- Response bodies are kept up to 512 KB. The JSON viewer now also formats a cut-off JSON response (indents by brackets), and handles a BOM, the `)]}'` anti-XSSI prefix and double-encoded JSON.
+- **Web screens.** Each request records the page it was sent from, so APIs of different pages inside the same WebView are told apart, including single-page apps that change screens with `history.pushState` or `#/route`. A web screen is named from the page's title, then `og:title`, then the first `<h1>`, and falls back to its path when the page has none. Query strings are dropped and ids in the path become `:id`, so one screen opened with different ids stays one screen. Rows show `Web · <screen>`; the API list gets one filter per web screen; search also matches the web screen.
+- **Analytics requests** (Google Analytics, Tag Manager, Google Ads, Facebook Pixel, Microsoft Clarity, Hotjar, TikTok, Mixpanel, Segment, Amplitude, Sentry, Firebase) are labelled `Analytics · <service>` and get their own filter. They are still listed, but no longer open an action cycle or count toward load time: pages send them on a timer, not because of a user action.
+- **What is not an API.** Web requests are sorted into API, analytics, static files (translation files such as `i18n/vi.json`, `.js`, `.css`, images, fonts, HTML), connections (WebSocket, EventSource) and page loads. Rows say which; the API list opens on *API only* (*All* and *Not API* show the rest). Only real APIs count toward load time and action cycles.
+- **Init / Ready / Action for WebView APIs.** The page records how many times the user has touched, typed or scrolled inside it when each request starts. Requests the page makes on its own count as **Ready** (the screen's load), requests after the n-th interaction as **Action #n** — one cycle per interaction, even when responses arrive out of order. Before, a page that loaded its data a few seconds after the Flutter screen's first frame had all of it counted as Action.
+- **The API list no longer jumps** while a WebView keeps loading. When you are reading inside the list, new requests are held back behind a "N new · tap to show" button instead of pushing the rows you are reading; tapping it shows them and scrolls to them. At the top of the list it updates live as before.
+- When a response has no body, the Response tab says why: an analytics request, `204` / `304`, or a non-text content type that is not read.
+- **Complete from the first request, in every frame.** The recording script is now added at document start in all frames (iOS `WKUserScript`; Android `addDocumentStartJavaScript`, needs an up-to-date Android System WebView). WebViews created while the monitor is on are attached at creation, so the very first request of a page has its method, status and body (before, it only had what Resource Timing gives). Requests inside iframes are recorded too.
+- **Pushed instead of polled.** Pages push records every 250 ms and right before the page is left, so a request made just before a navigation is no longer lost. Polling (now every 2 s) only finds new WebViews and handles pages opened before the monitor was turned on, or old Android WebViews.
+- Also records `navigator.sendBeacon`, `WebSocket` (connect; the last 50 messages when it closes) and `EventSource`. The page load itself shows method `—` (the browser does not expose it) instead of always `GET`.
+- No cost while the HUD and dashboard are hidden: the message handler is removed and the scripts in open pages become plain pass-through. Batches over 32 KB are decoded in a background isolate.
+- iOS links WebKit weakly. Android depends on `androidx.webkit` (already present in apps using `webview_flutter` or `flutter_inappwebview`).
+- Example: new *Web lab* screen and an integration test (`example/integration_test/webview_api_test.dart`).
+
+### HUD values
+- The pill labels every value: `58 FPS · jank 38·3`, `API load 1 · action 0`, `RAM 548M / 6G · ping 26ms`. When nothing is being drawn it shows `FPS idle` instead of an empty dash.
+- **Jank is now counted per screen.** It used to be the total since the app started, next to API counts of the current screen. The HUD shows the current screen, the dashboard the selected screen (or the whole session for *All screens*).
+- **Ping** is measured in a background isolate (a busy UI thread no longer inflates it) and is the best of 3 handshakes (the first one often includes the radio waking up).
+- On simulators the pill no longer shows the Mac's RAM as if it were the app's limit.
+
+### Vietnamese
+- With the device in Vietnamese every label is Vietnamese (≈ 60 strings were hard-coded in English or only half translated), including the shared HTML map. A test walks every screen in Vietnamese and fails on any English word other than technical abbreviations (API, FPS, RAM, URL, JSON…).
+- Fixed a row that overflowed by 20 px with longer labels, and the HUD no longer shows the internal `/unknown` route.
+- Text is never cut with "…": parameter chips, API rows, error messages, the copy sheet and page titles show the full value and wrap. Fixed-size boxes (screen map cards, the HUD) shrink the text to fit instead. Long body previews fade out. The Vietnamese UI test fails on any "…" cut.
+
+### Init / Ready / Action
+- Load time is split into **Init** (`onInit`, `initState`, `didChangeDependencies`, while building), **Ready** (`onReady`, `addPostFrameCallback`, after the first frame) and **Action** (after a user action). Tap a cell to filter the API list.
+- Detected from the stack Dio records where the app calls `dio.get/post…`, so it works with GetX, Bloc, Provider or plain widgets without changes in the app. When the stack has no lifecycle method, the call time decides (before / after the screen's first frame).
+- Also works in obfuscated builds (`--obfuscate --split-debug-info`): the monitor learns the stack frames that mark "building a frame" and "after a frame" at start-up and matches them by address, independent of the interceptor's position in Dio.
+- APIs whose stage could only be guessed from the call time are marked **≈**. Async work started while a screen is built (e.g. a Bloc event added in `create`) still counts as Init.
+- Verified with GetX-style controllers, `StatefulWidget`, Bloc / Cubit, Provider and Riverpod; frames of these libraries are left out of the call chain.
+- The stage is fixed when the request starts: a slow Init API stays in Init.
+- Each API shows its stage, and the expanded row / detail page show the full call chain (`onInit → loadProducts → fetch`). Previously the caller came from a stack taken inside the interceptor, which only contained Dio's own frames.
+
+### New look (iOS 26 style)
+* Rebuilt every screen with Apple system colors, large titles, inset-grouped cards and "liquid glass" controls: floating HUD (pill, panel, edge handle), dashboard, API rows, API detail page, copy sheet, confirm dialogs and the screen map. Light and dark mode.
+* **HUD**: long-press switches between the compact pill and the full panel; a single tap opens the dashboard; Reset asks for confirmation. The pill shows device · OS, FPS + jank, `API open · action` + ping and `RAM used / total` and never truncates (text scales down instead of showing `…`).
+* **API rows**: method colour, endpoint, non-blank params only (`null`, `""`, `{}`, `[]` are hidden), status · call index · size, duration. Repeated calls to the same endpoint show which params differ.
+* **Charts**: dense FPS/RAM histories are bucketed (average line + min–max band), bad points are marked, and you can drag across the chart to read each point.
+* **Grid overlay** based on a 4/8 spacing scale with rulers and page/card margin guides.
+
+### Screen map
+* Replaces the old *Map / Flow / Errors* tabs with a single **screen map**. Errors are shown on each screen card and in the screen's sheet.
+* Tidy-tree layout (a screen's parent is the screen that first opened it), plus **Grid**, **Stream** (file-tree rails) and **Circular** (hub & spoke) layouts — all keep the same reading order.
+* Opens zoomed to fit the whole tree; +/− zoom around the visible centre; the zoom label shows the real scale; redesigned minimap shows the exact visible area; search focuses and highlights a screen; HTML export/share kept.
+* New "Screen logs" sheet (tap a screen twice): APIs and errors of that screen with search.
+
+### App health (new)
+* **Cold start** — process start → first frame (native `getProcessUptimeMs` on Android & iOS).
+* **UI freezes** — main isolate blocked ≥ 700 ms (the ANR kind of problem that jank metrics cannot see).
+* **Duplicate API calls** — same method + URL + body within 2 s.
+* **RAM leak suspicion** — RAM keeps growing (≥ 15 MB over ≥ 3 visits) each time the same screen is re-opened.
+* Shown in a collapsible "App health" card on the dashboard, in the HUD panel, and as a badge on the pill.
+
+### Accuracy
+* **FPS** from real vsync timestamps (`FrameTiming`), detecting the actual refresh rate (60/90/120 Hz).
+* **RAM**: iOS uses `phys_footprint` (what Xcode shows) and the per-app limit from `os_proc_available_memory`; Android uses `Debug.getMemoryInfo`. Disk usage no longer double-counts cache.
+* **The monitor no longer measures itself**: frames drawn while you interact with the HUD/dashboard, freezes caused by the monitor, the interceptor's own work in API durations and the memory held by logs are all excluded.
+* **Device names**: Simulator name on iOS simulators; new iPhones resolved online (ipsw.me, only while the monitor is visible) with an offline fallback; Android uses the marketing name from system properties.
+* **Screen titles without configuration**: when a screen has no visible title, the label of the button that opened it is used (e.g. a "Sales" FAB on tablets).
+
+### Performance
+* HUD without backdrop blur, lazy caller/stack and body encoding, cached param parsing and duplicate analysis, repaint boundaries; FPS notifications only when the displayed value changes.
+
+### Fixes
+* Ping no longer leaks repeating timers when monitoring is started several times within 3 s (it happened at launch and when opening / closing the dashboard).
+* All texts added by the redesign are localized (English / Vietnamese, following the device language).
+
+### Requirements
+* Dart ≥ 3.10 / Flutter ≥ 3.38.1 (required by `share_plus` 13, which the package already depended on).
+
+### Example
+* The example app follows the new look and adds an **App health lab** to trigger duplicate APIs, a slow API, a UI freeze and RAM growth on revisit.
+
+### Internal
+* Clean-architecture layout: `core/`, `domain/` (pure Dart entities, repositories and services such as `ScreenFlowBuilder`, `ScreenMapLayout`, `AppHealth`), `data/`, `di/`, `integration/` (Dio interceptor, navigator observer) and `presentation/`. Public API unchanged.
+
 ## 2.9.1
 
 * **No more UI freeze on route changes**: The navigator observer now prefilters widgets by type before dynamically probing tab indices (`currentIndex` / `selectedIndex` / ...). Probing every widget in the tree threw up to four `NoSuchMethodError`s per element on each route change, freezing the UI for several seconds on low-end POS devices while the overlay was visible.

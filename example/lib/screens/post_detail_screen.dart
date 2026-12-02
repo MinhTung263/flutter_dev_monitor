@@ -1,5 +1,18 @@
 import 'package:flutter/material.dart';
+
 import '../services/dio_client.dart';
+import '../ui/ios_theme.dart';
+import '../ui/ios_widgets.dart';
+
+/// Opens the detail page for [post] under a named route.
+Future<void> openPostDetail(BuildContext context, Map<String, dynamic> post) {
+  return pushNamedPage<void>(
+    context,
+    '/posts/detail',
+    (_) => PostDetailScreen(post: post),
+    arguments: post['id'],
+  );
+}
 
 class PostDetailScreen extends StatefulWidget {
   final Map<String, dynamic> post;
@@ -10,8 +23,9 @@ class PostDetailScreen extends StatefulWidget {
 }
 
 class _PostDetailScreenState extends State<PostDetailScreen> {
-  List<dynamic> _comments = [];
-  bool _loadingComments = false;
+  List<Map<String, dynamic>> _comments = const [];
+  bool _loading = false;
+  bool _failed = false;
 
   @override
   void initState() {
@@ -20,287 +34,119 @@ class _PostDetailScreenState extends State<PostDetailScreen> {
   }
 
   Future<void> _loadComments() async {
-    setState(() => _loadingComments = true);
+    setState(() {
+      _loading = true;
+      _failed = false;
+    });
     try {
-      final res = await dio.get(
+      final res = await dio.get<List<dynamic>>(
         '/comments',
         queryParameters: {'postId': widget.post['id'], '_limit': 5},
       );
-      setState(() {
-        _comments = res.data as List;
-        _loadingComments = false;
-      });
+      final data = (res.data ?? const [])
+          .whereType<Map<dynamic, dynamic>>()
+          .map((e) => Map<String, dynamic>.from(e))
+          .toList();
+      if (!mounted) return;
+      setState(() => _comments = data);
     } catch (_) {
-      setState(() => _loadingComments = false);
+      if (!mounted) return;
+      setState(() => _failed = true);
+    } finally {
+      if (mounted) setState(() => _loading = false);
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Scaffold(
-      backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
-        title: Text(
-          'Post #${widget.post['id']}',
-          style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
-        ),
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        iconTheme: IconThemeData(color: theme.colorScheme.onSurface),
-      ),
-      body: CustomScrollView(
-        slivers: [
-          // ── Post Content Card ──
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.all(16.0),
-              child: Container(
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(
-                    color: Colors.grey.withValues(alpha: 0.08),
-                    width: 1,
-                  ),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.02),
-                      blurRadius: 10,
-                      offset: const Offset(0, 4),
-                    ),
-                  ],
-                ),
-                padding: const EdgeInsets.all(20.0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 18,
-                          backgroundColor: theme.colorScheme.primary.withValues(alpha: 0.1),
-                          child: Text(
-                            '${widget.post['userId']}',
-                            style: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              color: theme.colorScheme.primary,
-                            ),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                        Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'User ${widget.post['userId']}',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 13,
-                              ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              'Author',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: theme.colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ],
-                        ),
-                        const Spacer(),
-                        Container(
-                          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFFEFF6FF),
-                            borderRadius: BorderRadius.circular(10),
-                            border: Border.all(color: const Color(0xFFBFDBFE), width: 0.5),
-                          ),
-                          child: const Text(
-                            'API Resource',
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: FontWeight.w800,
-                              color: Color(0xFF1D4ED8),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 16.0),
-                      child: Divider(height: 1),
-                    ),
-                    Text(
-                      widget.post['title'] ?? '',
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w800,
-                        color: Color(0xFF1E293B),
-                        height: 1.3,
-                      ),
-                    ),
-                    const SizedBox(height: 12),
-                    Text(
-                      widget.post['body'] ?? '',
-                      style: const TextStyle(
-                        fontSize: 14,
-                        color: Color(0xFF475569),
-                        height: 1.5,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-
-          // ── Comments Header ──
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: Row(
+    final ios = context.ios;
+    final post = widget.post;
+    return IosPage(
+      title: 'Post #${post['id']}',
+      children: [
+        GroupedSection(
+          dividerIndent: 16,
+          children: [
+            Padding(
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
+                  Row(
+                    children: [
+                      IconTile(icon: Icons.person_rounded, color: ios.indigo),
+                      const SizedBox(width: 12),
+                      Text(
+                        'User ${post['userId']}',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: ios.secondaryLabel,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
                   Text(
-                    'COMMENTS',
+                    '${post['title'] ?? ''}',
                     style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w900,
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.4),
-                      letterSpacing: 1.2,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w600,
+                      height: 1.25,
+                      color: ios.label,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-                    decoration: BoxDecoration(
-                      color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      '${_comments.length}',
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.bold,
-                        color: theme.colorScheme.onSurface.withValues(alpha: 0.7),
-                      ),
+                  const SizedBox(height: 8),
+                  Text(
+                    '${post['body'] ?? ''}',
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.45,
+                      color: ios.label,
                     ),
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+        if (_loading)
+          const Padding(
+            padding: EdgeInsets.all(32),
+            child: Center(child: CircularProgressIndicator()),
+          )
+        else if (_failed)
+          GroupedSection(
+            header: 'Comments',
+            dividerIndent: 16,
+            children: [
+              GroupedRow(
+                title: 'Could not load comments',
+                subtitle: 'Tap to try again',
+                titleColor: ios.red,
+                showChevron: false,
+                onTap: _loadComments,
+              ),
+            ],
+          )
+        else
+          GroupedSection(
+            header: 'Comments (${_comments.length})',
+            children: [
+              if (_comments.isEmpty)
+                const GroupedRow(title: 'No comments yet', showChevron: false),
+              for (final c in _comments)
+                GroupedRow(
+                  icon: Icons.chat_bubble_rounded,
+                  color: ios.green,
+                  title: '${c['name'] ?? 'Anonymous'}',
+                  subtitle: '${c['email'] ?? ''} · ${c['body'] ?? ''}'
+                      .replaceAll('\n', ' '),
+                  subtitleMaxLines: 3,
+                  showChevron: false,
+                ),
+            ],
           ),
-
-          // ── Comments list ──
-          if (_loadingComments)
-            const SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 30.0),
-                  child: CircularProgressIndicator(),
-                ),
-              ),
-            )
-          else if (_comments.isEmpty)
-            const SliverToBoxAdapter(
-              child: Center(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 30.0),
-                  child: Text(
-                    'No comments found.',
-                    style: TextStyle(color: Colors.grey, fontSize: 13),
-                  ),
-                ),
-              ),
-            )
-          else
-            SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              sliver: SliverList(
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    final comment = _comments[index];
-                    final name = comment['name'] ?? 'Anonymous';
-                    final firstLetter = name.isNotEmpty ? name[0].toUpperCase() : '?';
-                    return Container(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF1F5F9), // Subtle light slate background
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      padding: const EdgeInsets.all(16.0),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              CircleAvatar(
-                                radius: 14,
-                                backgroundColor: theme.colorScheme.secondary.withValues(alpha: 0.1),
-                                child: Text(
-                                  firstLetter,
-                                  style: TextStyle(
-                                    fontSize: 10,
-                                    fontWeight: FontWeight.bold,
-                                    color: theme.colorScheme.secondary,
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      name,
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        fontWeight: FontWeight.bold,
-                                        color: Color(0xFF1E293B),
-                                      ),
-                                    ),
-                                    const SizedBox(height: 1),
-                                    Text(
-                                      comment['email'] ?? '',
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 10,
-                                        color: theme.colorScheme.onSurface.withValues(alpha: 0.5),
-                                        fontFamily: 'monospace',
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            comment['body'] ?? '',
-                            style: const TextStyle(
-                              fontSize: 13,
-                              color: Color(0xFF334155),
-                              height: 1.4,
-                            ),
-                          ),
-                        ],
-                      ),
-                    );
-                  },
-                  childCount: _comments.length,
-                ),
-              ),
-            ),
-          const SliverToBoxAdapter(
-            child: SizedBox(height: 24),
-          ),
-        ],
-      ),
+      ],
     );
   }
 }

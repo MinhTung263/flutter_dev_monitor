@@ -3,13 +3,13 @@ import 'dart:async';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
-import 'core/monitor_constants.dart';
-import 'data/monitor_interceptor.dart';
-import 'presentation/controller/monitor_controller.dart';
-import 'presentation/navigation/monitor_navigator_observer.dart';
-import 'presentation/ui/pages/monitor_dashboard_page.dart';
-import 'presentation/ui/widgets/fps_overlay.dart';
-import 'presentation/ui/widgets/responsive_dialog_wrapper.dart';
+import 'core/constants/monitor_constants.dart';
+import 'integration/monitor_interceptor.dart';
+import 'presentation/controllers/monitor_controller.dart';
+import 'integration/monitor_navigator_observer.dart';
+import 'presentation/pages/dashboard/monitor_dashboard_page.dart';
+import 'presentation/widgets/overlay/fps_overlay.dart';
+import 'presentation/widgets/common/responsive_dialog_wrapper.dart';
 
 /// The main interface for configuring and managing the in-app developer monitor.
 abstract final class DevMonitor {
@@ -24,8 +24,12 @@ abstract final class DevMonitor {
   static bool? _configuredShowOverlay;
 
   static void _onOverlayChanged() {
-    MonitorController.instance.updatePingMonitoring(visible: _overlayEnabled.value);
-    MonitorController.instance.updateHardwareMonitoring(visible: _overlayEnabled.value);
+    MonitorController.instance.updatePingMonitoring(
+      visible: _overlayEnabled.value,
+    );
+    MonitorController.instance.updateHardwareMonitoring(
+      visible: _overlayEnabled.value,
+    );
     if (_overlayEnabled.value) {
       MonitorNavigatorObserver.updateActiveRouteTitle();
     }
@@ -50,14 +54,16 @@ abstract final class DevMonitor {
         : MonitorNavigatorObserver.navigatorState;
     if (nav == null) return;
     if (MonitorController.instance.isDashboardOpen) return;
+    MonitorController.instance.selfActivity.mark();
     final route = MonitorNavigatorObserver.currentRoute;
-    nav.push(MonitorResponsiveRoute(
-      builder: (_) => MonitorDashboardPage(
-        initialScreen:
-            route.isEmpty ? MonitorConstants.unknownRoute : route,
+    nav.push(
+      MonitorResponsiveRoute(
+        builder: (_) => MonitorDashboardPage(
+          initialScreen: route.isEmpty ? MonitorConstants.unknownRoute : route,
+        ),
+        settings: const RouteSettings(name: MonitorConstants.dashboardRoute),
       ),
-      settings: const RouteSettings(name: MonitorConstants.dashboardRoute),
-    ));
+    );
   }
 
   /// Sets or tracks the current active screen directly (useful for PageView / TabBar).
@@ -92,18 +98,18 @@ abstract final class DevMonitor {
       _overlayEnabled.value = showOverlay;
     }
     return (context, child) => ValueListenableBuilder<bool>(
-          valueListenable: _overlayEnabled,
-          child: child ?? const SizedBox.shrink(),
-          builder: (_, enabled, hostChild) => FpsOverlay(
-            isShowing: enabled,
-            expandedByDefault: expandedByDefault,
-            enableSnapToEdge: enableSnapToEdge,
-            tuckedByDefault: tuckedByDefault,
-            alwaysHideToEdge: alwaysHideToEdge,
-            onHide: hideOverlay,
-            child: hostChild!,
-          ),
-        );
+      valueListenable: _overlayEnabled,
+      child: child ?? const SizedBox.shrink(),
+      builder: (_, enabled, hostChild) => FpsOverlay(
+        isShowing: enabled,
+        expandedByDefault: expandedByDefault,
+        enableSnapToEdge: enableSnapToEdge,
+        tuckedByDefault: tuckedByDefault,
+        alwaysHideToEdge: alwaysHideToEdge,
+        onHide: hideOverlay,
+        child: hostChild!,
+      ),
+    );
   }
 
   /// Pass to [MaterialApp.builder]. Wraps the app with [FpsOverlay].
@@ -135,9 +141,11 @@ abstract final class DevMonitor {
     required Widget child,
     int tapCount = 7,
     String? clipboardKey,
-  }) =>
-      _SecretTapTrigger(
-          tapCount: tapCount, clipboardKey: clipboardKey, child: child);
+  }) => _SecretTapTrigger(
+    tapCount: tapCount,
+    clipboardKey: clipboardKey,
+    child: child,
+  );
 }
 
 class _SecretTapTrigger extends StatefulWidget {
@@ -181,8 +189,8 @@ class _SecretTapTriggerState extends State<_SecretTapTrigger> {
 
   @override
   Widget build(BuildContext context) => GestureDetector(
-        onTap: _onTap,
-        behavior: HitTestBehavior.translucent,
-        child: widget.child,
-      );
+    onTap: _onTap,
+    behavior: HitTestBehavior.translucent,
+    child: widget.child,
+  );
 }

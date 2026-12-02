@@ -2,27 +2,40 @@ PODS:
   - Flutter (1.0.0)
   - flutter_dev_monitor (0.1.0):
     - Flutter
+  - integration_test (0.0.1):
+    - Flutter
   - share_plus (0.0.1):
     - Flutter
+  - webview_flutter_wkwebview (0.0.1):
+    - Flutter
+    - FlutterMacOS
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
   - flutter_dev_monitor (from `.symlinks/plugins/flutter_dev_monitor/ios`)
+  - integration_test (from `.symlinks/plugins/integration_test/ios`)
   - share_plus (from `.symlinks/plugins/share_plus/ios`)
+  - webview_flutter_wkwebview (from `.symlinks/plugins/webview_flutter_wkwebview/darwin`)
 
 EXTERNAL SOURCES:
   Flutter:
     :path: Flutter
   flutter_dev_monitor:
     :path: ".symlinks/plugins/flutter_dev_monitor/ios"
+  integration_test:
+    :path: ".symlinks/plugins/integration_test/ios"
   share_plus:
     :path: ".symlinks/plugins/share_plus/ios"
+  webview_flutter_wkwebview:
+    :path: ".symlinks/plugins/webview_flutter_wkwebview/darwin"
 
 SPEC CHECKSUMS:
   Flutter: cabc95a1d2626b1b06e7179b784ebcf0c0cde467
-  flutter_dev_monitor: ab57a16fbdc99a507d8428ca1dea3e7f8592145c
-  share_plus: 50da8cb520a8f0f65671c6c6a99b3617ed10a58a
+  flutter_dev_monitor: 5c6e7b6f5329e224f9e74b2eead321a00c98ecd9
+  integration_test: 252f60fa39af5e17c3aa9899d35d908a0721b573
+  share_plus: 796a4b55a883a34f4f1ff7bbd19436879a5055db
+  webview_flutter_wkwebview: 29eb20d43355b48fe7d07113835b9128f84e3af4
 
-PODFILE CHECKSUM: 3c63482e143d1b91d2d2560aee9fb04ecc74ac7e
+PODFILE CHECKSUM: 64505e83f053f5f7c227aedafe9406e39908a60b
 
 COCOAPODS: 1.16.2

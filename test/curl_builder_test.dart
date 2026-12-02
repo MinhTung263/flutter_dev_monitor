@@ -2,12 +2,14 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_dev_monitor/flutter_dev_monitor.dart';
-import 'package:flutter_dev_monitor/src/presentation/ui/widgets/api_log_tile.dart';
+import 'package:flutter_dev_monitor/src/presentation/widgets/api_log/api_log_tile.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Body FormData đúng như MonitorInterceptor ghi lại (chạy interceptor thật).
-Future<String?> _capturedBody(Object data,
-    {Map<String, dynamic>? headers}) async {
+Future<String?> _capturedBody(
+  Object data, {
+  Map<String, dynamic>? headers,
+}) async {
   final options = RequestOptions(
     path: 'https://api.example.com/upload',
     method: 'POST',
@@ -24,8 +26,7 @@ Future<String?> _capturedBody(Object data,
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  test(
-      'FormData -> --form từng phần (giữ khoá trùng), file -> @"tên", '
+  test('FormData -> --form từng phần (giữ khoá trùng), file -> @"tên", '
       'bỏ Content-Type multipart', () async {
     final form = FormData.fromMap({'name': "O'Neil", 'note': 'a b'})
       ..fields.add(const MapEntry('ids[]', '1'))

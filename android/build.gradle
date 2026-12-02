@@ -40,3 +40,10 @@ android {
         jvmTarget = '17'
     }
 }
+
+dependencies {
+    // Chèn mã lúc trang bắt đầu tải + kênh đẩy cho WebView (chỉ dùng khi
+    // HUD / dashboard đang mở). App dùng webview_flutter /
+    // flutter_inappwebview vốn đã có thư viện này.
+    implementation 'androidx.webkit:webkit:1.12.1'
+}

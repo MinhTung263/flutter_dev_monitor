@@ -9,15 +9,23 @@ import android.os.Environment
 import android.os.Process
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.app.Activity
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.WebView
 import io.flutter.embedding.engine.plugins.FlutterPlugin
+import io.flutter.embedding.engine.plugins.activity.ActivityAware
+import io.flutter.embedding.engine.plugins.activity.ActivityPluginBinding
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
 import io.flutter.plugin.common.MethodChannel.MethodCallHandler
 import io.flutter.plugin.common.MethodChannel.Result
 import java.io.File
 
-class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
+class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler, ActivityAware {
     private lateinit var channel: MethodChannel
+    private var activity: Activity? = null
+    private var capture: WebViewCapture? = null
     private lateinit var applicationContext: Context
     private var lastDiskUsedCheckTime: Long = 0
     private var cachedAppDiskUsed: Double = 0.0
@@ -30,6 +38,9 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
             "flutter_dev_monitor/system_monitor"
         )
         channel.setMethodCallHandler(this)
+        capture = WebViewCapture(
+            MethodChannel(binding.binaryMessenger, "flutter_dev_monitor/webview")
+        )
     }
 
     override fun onMethodCall(call: MethodCall, result: Result) {
@@ -50,12 +61,27 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
                 }
             }
             "getDeviceModel" -> {
-                val brand = android.os.Build.BRAND.let {
-                    if (it.isNotEmpty()) it[0].uppercaseChar() + it.substring(1) else android.os.Build.MANUFACTURER
+                // Đọc thuộc tính hệ thống có thể chậm (vài ms/thuộc tính) →
+                // chạy nền, trả kết quả về luồng chính.
+                val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
+                backgroundExecutor.execute {
+                    val name = try { resolveDeviceDisplayName() } catch (_: Exception) {
+                        "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}"
+                    }
+                    val release = android.os.Build.VERSION.RELEASE
+                    mainHandler.post { result.success("$name • Android $release") }
                 }
-                val model = android.os.Build.MODEL
-                val release = android.os.Build.VERSION.RELEASE
-                result.success("$brand $model • Android $release")
+            }
+            "getProcessUptimeMs" -> {
+                // Thời gian từ lúc tiến trình khởi động (Android 7+).
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    result.success(
+                        android.os.SystemClock.elapsedRealtime() -
+                            Process.getStartElapsedRealtime()
+                    )
+                } else {
+                    result.success(null)
+                }
             }
             "getTheme" -> {
                 val prefs = applicationContext.getSharedPreferences(
@@ -67,6 +93,22 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
                 applicationContext.getSharedPreferences(
                     "flutter_dev_monitor", android.content.Context.MODE_PRIVATE)
                     .edit().putBoolean("dark_theme", isDark).apply()
+                result.success(null)
+            }
+            "pollWebViews" -> {
+                val script = call.arguments as? String
+                if (script == null) {
+                    result.success(emptyList<Any>())
+                } else {
+                    pollWebViews(script, result)
+                }
+            }
+            "startWebViewCapture" -> {
+                capture?.start(call.arguments as? String ?: "", activity)
+                result.success(null)
+            }
+            "stopWebViewCapture" -> {
+                capture?.stop(call.arguments as? String ?: "")
                 result.success(null)
             }
             "getOverlayConfig" -> {
@@ -102,11 +144,149 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
         }
     }
 
+    // ── WebView (API do trang web tự gọi) ─────────────────────────────────
+
+    /** Chạy [script] trong mọi WebView đang hiển thị của Activity; trả về
+     *  chuỗi kết quả của từng cái. Lệnh gọi kênh chạy sẵn trên luồng UI. */
+    private fun pollWebViews(script: String, result: Result) {
+        val root = activity?.window?.decorView
+        if (root == null) {
+            result.success(emptyList<Any>())
+            return
+        }
+        val webViews = mutableListOf<WebView>()
+        fun collect(v: View) {
+            if (v is WebView) {
+                if (v.isShown) webViews.add(v)
+                return
+            }
+            if (v is ViewGroup) {
+                for (i in 0 until v.childCount) collect(v.getChildAt(i))
+            }
+        }
+        collect(root)
+        // Đang bật ghi: gắn mã chèn + kênh cho WebView chưa gắn.
+        for (wv in webViews) capture?.attach(wv)
+        if (webViews.isEmpty()) {
+            result.success(emptyList<Any>())
+            return
+        }
+        val outputs = mutableListOf<Map<String, Any>>()
+        var pending = webViews.size
+        for (wv in webViews) {
+            val id = System.identityHashCode(wv)
+            try {
+                // evaluateJavascript trả về kết quả đã mã hoá JSON (chuỗi
+                // nằm trong ngoặc kép) — Dart tự giải mã.
+                wv.evaluateJavascript(script) { value ->
+                    if (value != null && value != "null") {
+                        outputs.add(mapOf("id" to id, "json" to value))
+                    }
+                    pending--
+                    if (pending == 0) result.success(outputs)
+                }
+            } catch (_: Throwable) {
+                pending--
+                if (pending == 0) result.success(outputs)
+            }
+        }
+    }
+
+    override fun onAttachedToActivity(binding: ActivityPluginBinding) {
+        activity = binding.activity
+        capture?.setActivity(binding.activity)
+    }
+
+    override fun onDetachedFromActivityForConfigChanges() {
+        activity = null
+        capture?.setActivity(null)
+    }
+
+    override fun onReattachedToActivityForConfigChanges(binding: ActivityPluginBinding) {
+        activity = binding.activity
+        capture?.setActivity(binding.activity)
+    }
+
+    override fun onDetachedFromActivity() {
+        activity = null
+        capture?.setActivity(null)
+    }
+
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         channel.setMethodCallHandler(null)
         try {
             backgroundExecutor.shutdown()
         } catch (_: Exception) {}
+    }
+
+    // ── Tên máy ─────────────────────────────────────────────────────────
+    //
+    // Android không có API công khai trả tên thương mại (Build.MODEL chỉ là mã
+    // như "SM-S928B"). Không dùng thư viện ngoài, lấy theo thứ tự:
+    // 1. Thuộc tính "marketname" do hãng ghi trong ROM (Xiaomi/Redmi/POCO,
+    //    Oppo/Realme/OnePlus, Vivo, Huawei/Honor, Motorola, …).
+    // 2. Settings.Global.DEVICE_NAME (Android 7.1+) — tên máy trong Cài đặt,
+    //    Samsung & nhiều hãng mặc định là tên thương mại ("Galaxy S24 Ultra").
+    // 3. Hãng + mã máy.
+    // Luôn kèm mã máy trong ngoặc để vẫn chính xác nếu người dùng đã đổi tên.
+    private val marketNameProps = listOf(
+        "ro.product.marketname",
+        "ro.product.vendor.marketname",
+        "ro.product.odm.marketname",
+        "ro.product.system.marketname",
+        "ro.vendor.product.marketname",
+        "ro.vendor.oplus.market.name",
+        "ro.oppo.market.name",
+        "ro.vivo.market.name",
+        "ro.config.marketing_name",
+        "ro.config.devicename",
+        "ro.product.display_name",
+    )
+
+    private fun resolveDeviceDisplayName(): String {
+        val model = android.os.Build.MODEL.orEmpty().trim()
+        val brand = android.os.Build.BRAND.orEmpty().trim().let {
+            if (it.isNotEmpty()) it[0].uppercaseChar() + it.substring(1)
+            else android.os.Build.MANUFACTURER.orEmpty()
+        }
+
+        var marketing: String? = null
+        for (key in marketNameProps) {
+            val v = readSystemProperty(key)
+            if (!v.isNullOrBlank()) { marketing = v; break }
+        }
+        if (marketing.isNullOrBlank() && Build.VERSION.SDK_INT >= Build.VERSION_CODES.N_MR1) {
+            try {
+                marketing = android.provider.Settings.Global.getString(
+                    applicationContext.contentResolver,
+                    android.provider.Settings.Global.DEVICE_NAME,
+                )?.trim()
+            } catch (_: Exception) {}
+        }
+
+        val m = marketing?.trim().orEmpty()
+        if (m.isEmpty() || m.equals(model, ignoreCase = true)) {
+            return if (model.startsWith(brand, ignoreCase = true)) model else "$brand $model"
+        }
+        return if (model.isNotEmpty() && !m.contains(model, ignoreCase = true)) "$m ($model)" else m
+    }
+
+    /** Đọc system property qua android.os.SystemProperties (nhanh); lỗi thì
+     *  dùng lệnh `getprop` (không cần quyền gì). */
+    private fun readSystemProperty(key: String): String? {
+        try {
+            val cls = Class.forName("android.os.SystemProperties")
+            val get = cls.getMethod("get", String::class.java)
+            val v = (get.invoke(null, key) as? String)?.trim()
+            if (!v.isNullOrEmpty()) return v
+            return null
+        } catch (_: Throwable) {}
+        return try {
+            val p = Runtime.getRuntime().exec(arrayOf("getprop", key))
+            val v = p.inputStream.bufferedReader().use { it.readLine() }?.trim()
+            p.destroy()
+            if (v.isNullOrEmpty()) null else v
+        } catch (_: Throwable) { null }
     }
 
     private fun getHardwareStats(): Map<String, Any> {
@@ -127,30 +307,32 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
 
     private fun getRamUsedMb(): Double {
         var ramUsed = 0.0
-        // 1. Try ActivityManager.getProcessMemoryInfo (most reliable on Android & Xiaomi MIUI)
+
+        // 1. Debug.getMemoryInfo cho CHÍNH process này — số liệu tươi mỗi lần gọi,
+        //    khớp cột "Total PSS" của Android Studio Profiler / dumpsys meminfo.
         try {
-            val actManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
-            if (actManager != null) {
-                val pids = intArrayOf(Process.myPid())
-                val memInfos = actManager.getProcessMemoryInfo(pids)
-                if (memInfos.isNotEmpty() && memInfos[0].totalPss > 0) {
-                    ramUsed = memInfos[0].totalPss / 1024.0
-                }
+            val memInfo = Debug.MemoryInfo()
+            Debug.getMemoryInfo(memInfo)
+            if (memInfo.totalPss > 0) {
+                ramUsed = memInfo.totalPss / 1024.0
             }
         } catch (_: Exception) {}
 
-        // 2. Fallback to Debug.getMemoryInfo
+        // 2. ActivityManager.getProcessMemoryInfo: từ Android 10 bị giới hạn tần
+        //    suất (trả lại cùng một mẫu trong nhiều phút) nên chỉ dùng dự phòng.
         if (ramUsed <= 0.0) {
             try {
-                val memInfo = Debug.MemoryInfo()
-                Debug.getMemoryInfo(memInfo)
-                if (memInfo.totalPss > 0) {
-                    ramUsed = memInfo.totalPss / 1024.0
+                val actManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+                if (actManager != null) {
+                    val memInfos = actManager.getProcessMemoryInfo(intArrayOf(Process.myPid()))
+                    if (memInfos.isNotEmpty() && memInfos[0].totalPss > 0) {
+                        ramUsed = memInfos[0].totalPss / 1024.0
+                    }
                 }
             } catch (_: Exception) {}
         }
 
-        // 3. Fallback to Runtime heap + Native heap (guaranteed non-zero)
+        // 3. Runtime heap + native heap (luôn > 0)
         if (ramUsed <= 0.0) {
             try {
                 val runtime = Runtime.getRuntime()
@@ -159,7 +341,6 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
                 ramUsed = (heapUsed + nativeUsed) / (1024.0 * 1024.0)
             } catch (_: Exception) {}
         }
-
         return Math.round(ramUsed * 10.0) / 10.0
     }
 
@@ -189,9 +370,11 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler {
                 val appInfo = applicationContext.applicationInfo
                 if (storageStatsManager != null && appInfo != null) {
                     val stats = storageStatsManager.queryStatsForUid(appInfo.storageUuid, appInfo.uid)
-                    val dataAndCacheBytes = stats.dataBytes + stats.cacheBytes
-                    if (dataAndCacheBytes > 0) {
-                        cachedAppDiskUsed = Math.round((dataAndCacheBytes / (1024.0 * 1024.0)) * 10.0) / 10.0
+                    // dataBytes ĐÃ bao gồm cacheBytes (cache là tập con) — cộng
+                    // thêm cacheBytes như trước sẽ đếm cache 2 lần.
+                    val dataBytes = stats.dataBytes
+                    if (dataBytes > 0) {
+                        cachedAppDiskUsed = Math.round((dataBytes / (1024.0 * 1024.0)) * 10.0) / 10.0
                         lastDiskUsedCheckTime = now
                         return cachedAppDiskUsed
                     }

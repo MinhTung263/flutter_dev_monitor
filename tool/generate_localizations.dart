@@ -4,7 +4,7 @@ import 'dart:convert';
 import 'dart:io';
 
 void main() {
-  final jsonFile = File('lib/src/core/translations.json');
+  final jsonFile = File('lib/src/core/l10n/translations.json');
   if (!jsonFile.existsSync()) {
     print('Error: translations.json not found!');
     exit(1);
@@ -20,36 +20,57 @@ void main() {
   stringsBuffer.writeln("import 'monitor_strings_en.dart';");
   stringsBuffer.writeln("import 'monitor_strings_vi.dart';");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("/// Represents a localization key that can be translated.");
+  stringsBuffer
+      .writeln("/// Represents a localization key that can be translated.");
   stringsBuffer.writeln("class MonitorLocaleKey {");
   stringsBuffer.writeln("  final String key;");
   stringsBuffer.writeln("  const MonitorLocaleKey(this.key);");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("  /// Translates the key to the current system locale.");
+  stringsBuffer
+      .writeln("  /// Translates the key to the current system locale.");
   stringsBuffer.writeln("  String get tr => MonitorStrings.get(key);");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("  /// Translates the key and replaces parameter placeholders.");
+  stringsBuffer
+      .writeln("  /// Translates the key and replaces parameter placeholders.");
   stringsBuffer.writeln("  String trWith(Map<String, dynamic> params) {");
   stringsBuffer.writeln("    String val = tr;");
-  stringsBuffer.writeln("    if (key == 'errorsCount' && params['count'] == 1) {");
-  stringsBuffer.writeln("      final oneVal = MonitorStrings.get('errorsCountOne');");
-  stringsBuffer.writeln("      if (oneVal.isNotEmpty) return oneVal;");
+  stringsBuffer.writeln(
+      "    // Keys declared with `hasOne` get a singular variant `<key>One`.");
+  stringsBuffer.writeln("    if (params['count'] == 1) {");
+  stringsBuffer
+      .writeln("      final oneVal = MonitorStrings.get('\${key}One');");
+  stringsBuffer.writeln("      if (oneVal.isNotEmpty) val = oneVal;");
   stringsBuffer.writeln("    }");
   stringsBuffer.writeln("    params.forEach((placeholder, value) {");
-  stringsBuffer.writeln("      val = val.replaceAll('{\$placeholder}', '\$value');");
+  stringsBuffer
+      .writeln("      val = val.replaceAll('{\$placeholder}', '\$value');");
   stringsBuffer.writeln("    });");
   stringsBuffer.writeln("    return val;");
   stringsBuffer.writeln("  }");
   stringsBuffer.writeln("}");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("/// Dispatches localized strings based on system locale using key-value Maps.");
+  stringsBuffer.writeln(
+      "/// Dispatches localized strings based on system locale using key-value Maps.");
   stringsBuffer.writeln("class MonitorStrings {");
-  stringsBuffer.writeln("  /// The active translation dictionary resolved once at class load.");
-  stringsBuffer.writeln("  static final Map<String, String> _currentMap = _resolveTranslations();");
+  stringsBuffer.writeln(
+      "  /// The active translation dictionary resolved once at class load.");
+  stringsBuffer.writeln(
+      "  static Map<String, String> _currentMap = _resolveTranslations();");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("  static Map<String, String> _resolveTranslations() {");
+  stringsBuffer.writeln(
+      "  /// Chỉ dùng trong test: ép ngôn ngữ (`'vi'` / `'en'`); `null` = theo máy.");
+  stringsBuffer.writeln("  static void debugOverrideLanguage(String? lang) {");
+  stringsBuffer.writeln("    _currentMap = lang == null");
+  stringsBuffer.writeln("        ? _resolveTranslations()");
+  stringsBuffer.writeln(
+      "        : (lang == 'vi' ? viTranslations : enTranslations);");
+  stringsBuffer.writeln("  }");
+  stringsBuffer.writeln();
+  stringsBuffer
+      .writeln("  static Map<String, String> _resolveTranslations() {");
   stringsBuffer.writeln("    try {");
-  stringsBuffer.writeln("      final String lang = ui.PlatformDispatcher.instance.locale.languageCode;");
+  stringsBuffer.writeln(
+      "      final String lang = ui.PlatformDispatcher.instance.locale.languageCode;");
   stringsBuffer.writeln("      if (lang == 'vi') {");
   stringsBuffer.writeln("        return viTranslations;");
   stringsBuffer.writeln("      }");
@@ -58,10 +79,12 @@ void main() {
   stringsBuffer.writeln("  }");
   stringsBuffer.writeln();
   stringsBuffer.writeln("  /// Helper to fetch a key safely.");
-  stringsBuffer.writeln("  static String get(String key) => _currentMap[key] ?? '';");
+  stringsBuffer
+      .writeln("  static String get(String key) => _currentMap[key] ?? '';");
   stringsBuffer.writeln("}");
   stringsBuffer.writeln();
-  stringsBuffer.writeln("/// Constants representing localized keys for easy type-safe access.");
+  stringsBuffer.writeln(
+      "/// Constants representing localized keys for easy type-safe access.");
   stringsBuffer.writeln("class LocaleKeys {");
 
   // Generate LocaleKeys
@@ -70,8 +93,9 @@ void main() {
   }
   stringsBuffer.writeln("}");
 
-  File('lib/src/core/monitor_strings.dart').writeAsStringSync(stringsBuffer.toString());
-  print('Generated lib/src/core/monitor_strings.dart');
+  File('lib/src/core/l10n/monitor_strings.dart')
+      .writeAsStringSync(stringsBuffer.toString());
+  print('Generated lib/src/core/l10n/monitor_strings.dart');
 
   // Generate monitor_strings_en.dart
   final enBuffer = StringBuffer();
@@ -82,16 +106,17 @@ void main() {
   for (final entry in data.entries) {
     final key = entry.key;
     final val = entry.value as Map<String, dynamic>;
-    final enText = val['en'].toString().replaceAll("'", "\\'");
+    final enText = val['en'].toString().dartEscaped;
     enBuffer.writeln("  '$key': '$enText',");
     if (val['hasOne'] == true) {
-      final enOneText = val['enOne'].toString().replaceAll("'", "\\'");
+      final enOneText = val['enOne'].toString().dartEscaped;
       enBuffer.writeln("  '${key}One': '$enOneText',");
     }
   }
   enBuffer.writeln("};");
-  File('lib/src/core/monitor_strings_en.dart').writeAsStringSync(enBuffer.toString());
-  print('Generated lib/src/core/monitor_strings_en.dart');
+  File('lib/src/core/l10n/monitor_strings_en.dart')
+      .writeAsStringSync(enBuffer.toString());
+  print('Generated lib/src/core/l10n/monitor_strings_en.dart');
 
   // Generate monitor_strings_vi.dart
   final viBuffer = StringBuffer();
@@ -102,16 +127,25 @@ void main() {
   for (final entry in data.entries) {
     final key = entry.key;
     final val = entry.value as Map<String, dynamic>;
-    final viText = val['vi'].toString().replaceAll("'", "\\'");
+    final viText = val['vi'].toString().dartEscaped;
     viBuffer.writeln("  '$key': '$viText',");
     if (val['hasOne'] == true) {
-      final viOneText = val['viOne'].toString().replaceAll("'", "\\'");
+      final viOneText = val['viOne'].toString().dartEscaped;
       viBuffer.writeln("  '${key}One': '$viOneText',");
     }
   }
   viBuffer.writeln("};");
-  File('lib/src/core/monitor_strings_vi.dart').writeAsStringSync(viBuffer.toString());
-  print('Generated lib/src/core/monitor_strings_vi.dart');
+  File('lib/src/core/l10n/monitor_strings_vi.dart')
+      .writeAsStringSync(viBuffer.toString());
+  print('Generated lib/src/core/l10n/monitor_strings_vi.dart');
 
   print('Localization files generated successfully!');
+}
+
+extension on String {
+  /// Chuỗi an toàn trong literal Dart nháy đơn: \\, ', xuống dòng, \$.
+  String get dartEscaped => replaceAll(r'\', r'\\')
+      .replaceAll("'", r"\'")
+      .replaceAll('\n', r'\n')
+      .replaceAll(r'$', r'\$');
 }

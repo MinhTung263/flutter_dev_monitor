@@ -33,16 +33,19 @@ String? inferScreenFromUrl(String path) {
 
 void main() {
   group('_extractCallerPackage', () {
-    test('returns sds_feat_order_view when bill API fired from background keepAlive widget', () {
-      const fakeTrace = '''
+    test(
+      'returns sds_feat_order_view when bill API fired from background keepAlive widget',
+      () {
+        const fakeTrace = '''
 #0      MonitorInterceptor.onRequest (package:flutter_dev_monitor/src/data/monitor_interceptor.dart:20:5)
 #1      Interceptor.onRequest (package:dio/src/interceptors.dart:77:7)
 #2      QueuedInterceptorsRunner._handleRequest (package:dio/src/interceptors.dart:152:27)
 #3      OrderViewRepository.loadBills (package:sds_feat_order_view/feature/data/order_view_repository.dart:45:12)
 #4      OrderViewController.refreshOrders (package:sds_feat_order_view/feature/presentation/controller.dart:88:5)
 ''';
-      expect(extractCallerPackage(fakeTrace), equals('sds_feat_order_view'));
-    });
+        expect(extractCallerPackage(fakeTrace), equals('sds_feat_order_view'));
+      },
+    );
 
     test('returns sds_feat_invoice for invoice API', () {
       const fakeTrace = '''
@@ -73,19 +76,31 @@ void main() {
 
   group('_inferScreenFromUrl', () {
     test('bill API → bill', () {
-      expect(inferScreenFromUrl('/api/client/page/bill/get-with-paging'), equals('bill'));
+      expect(
+        inferScreenFromUrl('/api/client/page/bill/get-with-paging'),
+        equals('bill'),
+      );
     });
 
     test('invoice API → invoice', () {
-      expect(inferScreenFromUrl('/api/client/page/invoice/get-with-paging'), equals('invoice'));
+      expect(
+        inferScreenFromUrl('/api/client/page/invoice/get-with-paging'),
+        equals('invoice'),
+      );
     });
 
     test('home2 stats → home2', () {
-      expect(inferScreenFromUrl('/api/client/page/home2/bill-common-stats'), equals('home2'));
+      expect(
+        inferScreenFromUrl('/api/client/page/home2/bill-common-stats'),
+        equals('home2'),
+      );
     });
 
     test('order_view → order_view', () {
-      expect(inferScreenFromUrl('/api/client/page/order_view/list'), equals('order_view'));
+      expect(
+        inferScreenFromUrl('/api/client/page/order_view/list'),
+        equals('order_view'),
+      );
     });
 
     test('common segment → null', () {
@@ -93,16 +108,25 @@ void main() {
     });
 
     test('URL without /page/ → null', () {
-      expect(inferScreenFromUrl('/api/payment-integration/gateway/get/4466'), isNull);
+      expect(
+        inferScreenFromUrl('/api/payment-integration/gateway/get/4466'),
+        isNull,
+      );
     });
 
     test('v1 segment skipped → null', () {
       expect(inferScreenFromUrl('/api/v1/something/list'), isNull);
     });
 
-    test('print-template → print-template (has dashes, still valid segment)', () {
-      expect(inferScreenFromUrl('/api/client/page/print-template/get-all'), equals('print-template'));
-    });
+    test(
+      'print-template → print-template (has dashes, still valid segment)',
+      () {
+        expect(
+          inferScreenFromUrl('/api/client/page/print-template/get-all'),
+          equals('print-template'),
+        );
+      },
+    );
   });
 
   group('HTTP methods PUT & DELETE support', () {
@@ -126,7 +150,10 @@ void main() {
 
       // Case insensitivity
       expect(MonitorColors.methodColor('put'), equals(MonitorColors.methodPut));
-      expect(MonitorColors.methodColor('delete'), equals(MonitorColors.methodDelete));
+      expect(
+        MonitorColors.methodColor('delete'),
+        equals(MonitorColors.methodDelete),
+      );
     });
   });
 
@@ -167,17 +194,20 @@ void main() {
       timestamp: DateTime.now(),
     );
 
-    test('searching "get" matches GET and NEVER matches POST even if URL contains "get"', () {
-      expect(getLog.matchesQuery('get'), isTrue);
-      expect(getLog.matchesQuery('GET'), isTrue);
+    test(
+      'searching "get" matches GET and NEVER matches POST even if URL contains "get"',
+      () {
+        expect(getLog.matchesQuery('get'), isTrue);
+        expect(getLog.matchesQuery('GET'), isTrue);
 
-      // POST request with "get-order-detail" in url must NOT match "get"
-      expect(postWithGetInUrl.matchesQuery('get'), isFalse);
-      expect(postWithGetInUrl.matchesQuery('GET'), isFalse);
+        // POST request with "get-order-detail" in url must NOT match "get"
+        expect(postWithGetInUrl.matchesQuery('get'), isFalse);
+        expect(postWithGetInUrl.matchesQuery('GET'), isFalse);
 
-      // POST request with "target" (contains "get") in url must NOT match "get"
-      expect(postTarget.matchesQuery('get'), isFalse);
-    });
+        // POST request with "target" (contains "get") in url must NOT match "get"
+        expect(postTarget.matchesQuery('get'), isFalse);
+      },
+    );
 
     test('searching "post" matches POST and does not match GET', () {
       expect(postWithGetInUrl.matchesQuery('post'), isTrue);
@@ -195,41 +225,47 @@ void main() {
       expect(getLog.matchesQuery('404'), isFalse);
     });
 
-    test('searching generic keyword "order" matches both when present in url', () {
-      expect(getLog.matchesQuery('order'), isTrue);
-      expect(postWithGetInUrl.matchesQuery('order'), isTrue);
-      expect(errorLog.matchesQuery('order'), isFalse);
-    });
+    test(
+      'searching generic keyword "order" matches both when present in url',
+      () {
+        expect(getLog.matchesQuery('order'), isTrue);
+        expect(postWithGetInUrl.matchesQuery('order'), isTrue);
+        expect(errorLog.matchesQuery('order'), isFalse);
+      },
+    );
   });
 
   group('ApiLogItem lazy responseBodyBuilder', () {
-    test('responseBodyBuilder is only evaluated when responseBody is accessed and cached afterwards', () {
-      int buildCount = 0;
-      final item = ApiLogItem(
-        url: 'https://api.easypos.vn/api/v1/products',
-        method: 'GET',
-        statusCode: 200,
-        duration: 150,
-        screen: '/products',
-        timestamp: DateTime.now(),
-        responseBodyBuilder: () {
-          buildCount++;
-          return '{"items": [1, 2, 3]}';
-        },
-      );
+    test(
+      'responseBodyBuilder is only evaluated when responseBody is accessed and cached afterwards',
+      () {
+        int buildCount = 0;
+        final item = ApiLogItem(
+          url: 'https://api.easypos.vn/api/v1/products',
+          method: 'GET',
+          statusCode: 200,
+          duration: 150,
+          screen: '/products',
+          timestamp: DateTime.now(),
+          responseBodyBuilder: () {
+            buildCount++;
+            return '{"items": [1, 2, 3]}';
+          },
+        );
 
-      // Should not evaluate on construction or matchesQuery
-      expect(buildCount, equals(0));
-      expect(item.matchesQuery('products'), isTrue);
-      expect(buildCount, equals(0));
+        // Should not evaluate on construction or matchesQuery
+        expect(buildCount, equals(0));
+        expect(item.matchesQuery('products'), isTrue);
+        expect(buildCount, equals(0));
 
-      // First access evaluates builder
-      expect(item.responseBody, equals('{"items": [1, 2, 3]}'));
-      expect(buildCount, equals(1));
+        // First access evaluates builder
+        expect(item.responseBody, equals('{"items": [1, 2, 3]}'));
+        expect(buildCount, equals(1));
 
-      // Subsequent accesses use cached result
-      expect(item.responseBody, equals('{"items": [1, 2, 3]}'));
-      expect(buildCount, equals(1));
-    });
+        // Subsequent accesses use cached result
+        expect(item.responseBody, equals('{"items": [1, 2, 3]}'));
+        expect(buildCount, equals(1));
+      },
+    );
   });
 }

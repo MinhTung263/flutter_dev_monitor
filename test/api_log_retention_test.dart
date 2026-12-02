@@ -1,26 +1,29 @@
-import 'package:flutter_dev_monitor/src/domain/api_log_item.dart';
+import 'package:flutter_dev_monitor/src/domain/entities/api_log_item.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 ApiLogItem _log(int i, {String? Function()? reqBuilder}) => ApiLogItem(
-      url: 'https://api.example.com/items/$i',
-      method: 'POST',
-      statusCode: 200,
-      duration: 10,
-      screen: '/sell',
-      timestamp: DateTime(2026),
-      requestBodyBuilder: reqBuilder ?? () => '{"i":$i}',
-      responseBodyBuilder: () => '{"ok":$i}',
-    );
+  url: 'https://api.example.com/items/$i',
+  method: 'POST',
+  statusCode: 200,
+  duration: 10,
+  screen: '/sell',
+  timestamp: DateTime(2026),
+  requestBodyBuilder: reqBuilder ?? () => '{"i":$i}',
+  responseBodyBuilder: () => '{"ok":$i}',
+);
 
 void main() {
   tearDown(() => ApiLogItem.bodyRetentionLimit = 0);
 
   test('body request chỉ mã hoá khi có người đọc', () {
     var encoded = 0;
-    final log = _log(1, reqBuilder: () {
-      encoded++;
-      return '{"big":true}';
-    });
+    final log = _log(
+      1,
+      reqBuilder: () {
+        encoded++;
+        return '{"big":true}';
+      },
+    );
     expect(encoded, 0);
     expect(log.requestBody, '{"big":true}');
     expect(log.requestBody, '{"big":true}');

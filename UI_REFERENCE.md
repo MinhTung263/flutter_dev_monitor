@@ -1,237 +1,164 @@
 # UI Reference — flutter_dev_monitor
 
-A screen-by-screen breakdown of every visible element and what it measures.
+What every element on screen shows and how it is measured. Labels follow the device language (English / Vietnamese); English labels are used below.
 
 ---
 
-## 1. Floating HUD Overlay
+## 1. Floating HUD
 
-The overlay is injected automatically by `DevMonitor.appBuilder`. It sits on top of the entire app and can be dragged to any position. Tap to expand, tap **×** to collapse.
+Added by `DevMonitor.builder()`. It floats above the whole app and has three states:
 
-### 1.1 Collapsed — Pill Badge
-
-A compact pill shown at all times when the overlay is visible.
-
-| Element | What it shows |
+| State | How to get there |
 |---|---|
-| **Colored dot** | Green when FPS ≥ 50. Orange/red when FPS < 50 (jank detected). |
-| **`XX.X fps`** | Current frame rate, averaged over the last ~90 vsync timestamps. Calculated as `(frames − 1) × 1,000,000 / spanMicroseconds`. |
-| **`⚡N`** (orange, only when > 0) | Cumulative jank frame count since the last clear. A frame is jank when `buildDuration + rasterDuration > 16.67 ms` (60 fps budget). |
-| **`API N`** | Number of API calls logged in the current phase (INIT or ACTION) of the current screen. |
-| **`Mem XXX M`** | App process RAM usage in MB, polled every 3 seconds via a native `MethodChannel`. |
+| **Pill** (compact, 120 pt wide) | Long-press the panel, or `expandedByDefault: false` |
+| **Panel** (250 pt wide) | Long-press the pill, or `expandedByDefault: true` (default) |
+| **Edge handle** | Drag against the left/right edge (or `tuckedByDefault` / `alwaysHideToEdge`); tap the handle to bring it back |
 
-### 1.2 Expanded — Details Panel
+- **Tap** the pill or the panel → opens the dashboard.
+- **Drag** to move; with `enableSnapToEdge` it snaps to the nearest edge on release.
+- The HUD hides itself while the dashboard or one of its dialogs is open.
 
-Tap the pill to expand into a 210 px wide panel with a sidebar of action buttons.
+### 1.1 Pill
 
-#### Device info row
-| Element | What it shows |
+| Line | Example | Meaning |
+|---|---|---|
+| Device · OS | `iPhone 17 Pro · 26.1` | Marketing name and OS version. Simulators show `Sim`. |
+| FPS · jank | `58 FPS   jank 38·3` | Current FPS (green ≥ 90 % of the refresh rate, orange ≥ 60 %, red below); `— FPS idle` when the screen is static and nothing is drawn. `jank 38·3` = janky frames **on the current screen**, the red number after `·` = severe ones (≥ 100 ms). |
+| API | `API load 4 · action 1` | APIs of the current screen: when it opened (Init + Ready) · during the latest user action. |
+| RAM · ping | `RAM 412M / 6G  ping 32ms` | App memory / limit (iOS device: the per-app limit; Android: device RAM; simulator: used only, the Mac's RAM is not a limit). Ping = TCP handshake to `1.1.1.1:80`, best of 3, measured off the UI thread; green < 50 ms, orange < 150 ms, red above. |
+
+A red/orange **badge** in the corner counts errors, UI freezes, slow APIs or duplicate APIs that you have not looked at yet (opening the dashboard clears it).
+
+Text never shows `…`: long lines scale down to fit.
+
+### 1.2 Panel
+
+**Header** — screen name, route, device, resolution · pixel ratio · refresh rate.
+
+**FPS** — current FPS (big number), range and target Hz, **Build** / **GPU** (raster) time of the last frames against the frame budget, and a sparkline.
+
+| Row | Meaning |
 |---|---|
-| **Device name** | Model name from the native channel (e.g. `iPhone 15 Pro`, `Pixel 7`). |
-| **`[WWWxHHH]`** | Physical screen resolution in pixels (logical size × device pixel ratio). |
-| **OS version** | Platform version string (e.g. `iOS 17.4`, `Android 14`). |
-| **`X.Xx  NNHz`** | Device pixel ratio and display refresh rate (`View.of(context).display.refreshRate`). |
+| Jank | Frames over budget (`build` or `raster` longer than one vsync) · severe ones (≥ 100 ms) — current screen |
+| Stutter | Time spent in janky frames / total frame time · dropped frames — current screen |
+| API | `Load N · Action M` for the current screen (Load = Init + Ready) |
+| Freezes | Main isolate blocked ≥ 700 ms · longest |
+| Duplicate API | Same method + URL + body again within 2 s |
+| Cold start | Process start → first frame (shown when measured) |
+| Network | Ping |
+| RAM | Used / total; red `· leak?` when a screen is suspected of leaking |
+| Images | Image cache size · cached · live images |
+| Storage | App data on disk |
 
-#### Metric rows
-| Label | Value | Range bracket |
-|---|---|---|
-| **Pre** | Average build phase duration in ms (`FrameTiming.buildDuration`). | `[min max]` over recent samples. |
-| **GPU** | Average rasterization duration in ms (`FrameTiming.rasterDuration`). | `[min max]` over recent samples. |
-| **Mem** | Current RAM in MB (same as pill). | — |
-| **API** | Current-phase API call count (same as pill). | — |
-| **FPS** | Current FPS (same as pill). | `[min max]` over recent samples. |
-
-> **Pre** = the Flutter framework build step (widget tree diff + layout). **GPU** = time to rasterize that frame on the GPU. Both should stay well under 8 ms each on a 60 Hz device.
-
-#### Sparkline chart
-
-A 34 px tall mini-chart drawn with `CustomPainter`.
-
-| Series | Color | Scale |
-|---|---|---|
-| **FPS** (green, filled area) | `#4ADE80` | 0 – device max Hz |
-| **GPU ms** (orange, line) | `#FB923C` | 0 – 33.3 ms |
-
-A faint horizontal reference line marks the 60 fps level.
-
-#### Action buttons (sidebar)
+**Buttons**
 
 | Button | Action |
 |---|---|
-| **×** (close) | Collapse the panel back to the pill. |
-| **⛶** (expand/dashboard) | Opens `MonitorDashboardPage` for the current route. Hidden when already on the dashboard. |
-| **🧹** (clear, red) | Calls `MonitorController.clearAll()` — resets all API logs, FPS history, RAM history, jank count, and error logs. |
+| Collapse | Switch to the pill |
+| Grid | Cycle the layout overlay: off → page margins → 4 pt grid → 8 pt grid → centre lines → off |
+| Dash | Open the dashboard |
+| Reset | Clear all data (asks for confirmation) |
+| Hide | Hide the HUD (`DevMonitor.showOverlay()` brings it back) |
 
----
+### 1.3 Grid overlay
 
-## 2. Dashboard Page (`MonitorDashboardPage`)
-
-Accessible by pushing the route `/MonitorDashboardPage`. Requires `initialScreen` — the route name to pre-select.
-
-### 2.1 App Bar
-
-| Element | Action |
+| Mode | Draws |
 |---|---|
-| **IN-APP MONITOR** title | Static label. |
-| **↺ (red restart icon)** | Clears all data (`clearAll` + `clearOverlayHistory`) and resets screen selection to `/unknown`. |
+| Page margins | 12 pt page margin, 28 pt card content edge, 64 pt row-divider inset, safe-area lines |
+| 4 pt / 8 pt grid | Grid lines (strong every 16 pt) and top/left rulers in points. On apps using `flutter_screenutil` the grid follows the same `.r` scale. |
+| Centre | Centre lines plus ¼ and ¾ guides |
 
 ---
 
-### 2.2 Screen Selector
+## 2. Dashboard
 
-Dropdown row at the top of the header.
+Opened by tapping the HUD or `DevMonitor.openDashboard()`. Full screen on phones, a centred sheet on tablets.
 
-| Element | What it shows |
+**Navigation bar** — back, screen-map button (with the number of screens), light/dark switch, clear. The large title is the selected screen; tap it to pick another screen or *All screens*.
+
+### 2.1 Hardware
+
+| Tile | Meaning |
 |---|---|
-| **Route name** | Currently selected route (e.g. `/HomeScreen`). Tap to open the picker sheet. |
-| **Screen picker bottom sheet** | Lists every route that has recorded at least one FPS sample. Selecting a route refreshes all charts and logs for that screen. |
+| RAM | Memory used by the app, excluding what the monitor itself holds (noted under the value) |
+| App storage | App data on disk · free space on the device |
+| Image cache | Size / limit · number of images |
 
-> Data is scoped per screen. Switching screens shows only the FPS history, RAM history, and API calls that happened while that screen was in the foreground.
+**FPS / RAM charts** — tap a capsule to open. Average and target line, min / max. With many samples the chart shows an average line plus a min–max band; bad points (FPS < 60 % of target, RAM > 80 % of the limit) are red dots. Drag across the chart to read a point.
 
----
+### 2.2 App health (collapsible)
 
-### 2.3 Hardware Grid
-
-Two side-by-side stat bars, updated every 3 seconds.
-
-| Stat | Value | Progress bar |
-|---|---|---|
-| **RAM** | `used MB / total MB` — RAM consumed by the app process out of total device RAM. | Cyan. Turns **red** when usage > 80 % of total. |
-| **STORAGE** | App sandbox disk usage in MB. | Purple. Turns **red** at 500 MB (warning ceiling). |
-
----
-
-### 2.4 FPS History Chart (collapsible)
-
-Tap the **FPS HISTORY** header to expand or collapse.
-
-| Element | What it shows |
+| Row | How it is measured |
 |---|---|
-| **Sample count** | How many FPS readings have been recorded for the selected screen. |
-| **Chart** | FPS value over time (newest on the right). Green line + fill. Y-axis: 0 – device max Hz. A dashed 60 fps reference line is drawn. Red dots mark frames below 30 fps. |
+| Cold start | Native process start time → first rasterized frame. Green < 2 s, orange < 4 s, red above. Not available if the monitor starts after the first frame. |
+| UI freezes | A 100 ms heartbeat on the main isolate; a beat that arrives ≥ 700 ms late means the isolate was blocked (heavy synchronous work, sync I/O). Ignored while the app is in the background and while the monitor itself is busy. |
+| Duplicate API calls | Same method + URL (incl. query) + body started again within 2 s. Lists the most duplicated endpoints. |
+| RAM leak suspicion | RAM is sampled each time a screen is entered. ≥ 3 consecutive visits with RAM rising by ≥ 15 MB in total flags the screen. |
+
+### 2.3 Load time
+
+Tap **Init**, **Ready** or **Action** to filter the API list.
+
+| Cell | Meaning |
+|---|---|
+| INIT | APIs called while the screen was being set up: from `onInit`, `initState`, `didChangeDependencies` or while building widgets. Wall-clock time (overlapping requests merged) · count |
+| READY | APIs called after the first frame, before the user touched the screen: `onReady`, `addPostFrameCallback` |
+| ACTION | APIs of the latest user action (tap / scroll / pull to refresh); `#N` = number of actions |
+| Jank | Janky frames on the selected screen (all screens: the whole session) · stutter % |
+
+Below the cells: total screen load (Init + Ready) and the visit number.
+
+How an API is placed: Dio records the call stack at the moment the app calls `dio.get/post…` (`RequestOptions.sourceStackTrace`), including the chain of `async` callers. The monitor reads it, closest frame first:
+
+1. a lifecycle method: `onInit` / `initState` / `didChangeDependencies` → Init, `onReady` → Ready;
+2. otherwise the frame phase: called while Flutter was building a frame → Init, from a post-frame callback → Ready. At start-up the monitor learns the two exact frames of `SchedulerBinding.handleDrawFrame` that mark these phases (from a stack taken in its own callbacks), so this also works in builds made with `--obfuscate --split-debug-info`, where the stack has addresses instead of names, and whatever position the monitor's interceptor has in Dio;
+3. otherwise (a Bloc event, a stream, `.then()`, a `Timer`, or after another `await`) the time of the call decides. Async work started while the screen was being built runs right after its first frame (e.g. `BlocProvider(create: (_) => MyBloc()..add(Load()))`), so the first few event-loop turns after the first frame still count as Init; later → Ready (e.g. after waiting for storage or network). These rows are marked **≈**, and the card shows how many were placed this way.
+
+Checked with GetX-style controllers, `StatefulWidget`, Bloc / Cubit, Provider and Riverpod (tests use the real libraries).
+
+Everything is decided when the request **starts**, so a slow Init API stays in Init. Taps are tracked separately, so APIs started after a user action are always Action.
+
+Each API row shows its stage; the expanded row and the detail page show the call chain, e.g. `ProductsController.onInit → loadProducts → ProductRepository.fetch`.
+
+### 2.4 API list
+
+Filters (*All, Slow, Errors, GET, POST…*), sort (newest / oldest first) and a search field at the bottom (URL, method, status).
+
+Requests made by a page inside a WebView are listed with the **Web** label (see README › WebView requests); their status is `—` when the browser could not report it.
+
+Each row: method (colour), endpoint, **non-empty** params (`null`, `""`, `{}`, `[]` are hidden), status · call index (`2/3` when the same endpoint was called 3 times) · screen · size · stage (Init / Ready / Action #N), duration (orange > 1 s, red for errors), time. When the same endpoint is called several times with different params, the differing params are highlighted with the other calls' values.
+
+Tap a row to expand it:
+
+| Tab | Content |
+|---|---|
+| Timeline | Request steps with timing |
+| Request | Params, body, headers; comparison table across calls to the same endpoint |
+| Response | Status, headers, JSON viewer with search and jump to top/bottom |
+| Headers | Request and response headers |
+
+Footer: **Copy** (opens a sheet to choose what to copy), **cURL**, **Details** (full-page view).
 
 ---
 
-### 2.5 RAM History Chart (collapsible, pink)
+## 3. Screen map
 
-Tap the **RAM HISTORY** header to expand or collapse. Collapsed by default.
+Opened from the map button in the dashboard.
 
-| Element | What it shows |
+- **Cards** — screen type icon (page / sheet / dialog), name, visits, `N APIs · slow · errors`, a thin bar with the share of OK / slow / failed APIs. The current screen has a blue dot; screens with errors have a red outline.
+- **Lines** — solid with an arrow: opened; dashed: opened as a sheet/dialog; faint dotted: went back. `×N` = taken N times.
+- **Tap** a card to select it (its lines are highlighted), tap again to open the *Screen logs* sheet (APIs and errors of that screen, with search).
+
+Toolbar:
+
+| Button | Action |
 |---|---|
-| **Sample count** | Number of RAM snapshots for the selected screen. |
-| **Avg card** | Average RAM usage (MB) across all samples. |
-| **Min card** | Minimum RAM reading. |
-| **Max card** | Maximum RAM reading. Turns **red** when `max > 80 %` of total device RAM. |
-| **Area chart** | RAM over time (newest on the right). Pink line + gradient fill. |
-| **Y-axis** | Top label = chart ceiling (either `totalRam` or `1.4 × max`). Mid label = half of ceiling, with `/totalRam` appended when known. Bottom = `0M`. |
+| Layout | Tree → Grid → Stream → Circular. All keep the same order: a screen's parent is the screen that first opened it. |
+| Lines | Curved → Orthogonal → Arc |
+| Recenter | Fit the whole map |
+| Search | Find a screen and focus it |
+| Share | Export an interactive HTML map |
+| Reset | Restore the layout (undo dragged cards) and fit |
+| Full screen | Open / close full screen |
 
----
-
-### 2.6 Metrics Bar
-
-Four pills summarizing the current screen's session at a glance.
-
-| Pill | Color | What it shows |
-|---|---|---|
-| **INIT** | Blue | Total accumulated duration (ms) of all INIT-phase API calls on the selected screen. Shows `-- ` when no init calls exist. Badge shows call count. |
-| **ACTION** | Green | Total accumulated duration (ms) of all ACTION/refresh-phase API calls. Shows `--` when none. Badge shows call count. |
-| **ERRORS** | Red (when > 0) / grey | Count of API calls that returned a non-2xx status code. |
-| **JANK** | Orange (when > 0) / grey | Cumulative jank frame count (same counter as the `⚡` in the pill). Resets on clear. |
-
----
-
-### 2.7 Log Tab Header
-
-Toggles the log list between two modes.
-
-| Tab | Color | What it shows |
-|---|---|---|
-| **API** | Blue | All captured Dio requests for the selected screen. Badge = total call count. |
-| **ERRORS** | Red | Flutter/Dart runtime errors captured via `FlutterError.onError` and `PlatformDispatcher.instance.onError`. Badge = error count. |
-
-The current screen route is shown right-aligned in the same row for reference.
-
----
-
-### 2.8 Filter Bar (API tab only)
-
-A horizontally scrollable row of chips. Chips only appear when their count is > 0 (except ALL).
-
-| Chip | Filter |
-|---|---|
-| **ALL** | Every call on the screen. Always visible. |
-| **SLOW** | Calls flagged as slow (duration > threshold defined in `ApiLogItem.isSlow`). |
-| **ERR** | Calls with a non-2xx HTTP status. |
-| **GET** | GET method calls only. |
-| **POST** | POST method calls only. |
-
-Switching screens resets the filter back to **ALL**.
-
----
-
-### 2.9 API Log List
-
-Calls are grouped under section headers, then listed newest-last within each group.
-
-#### Section header (`INIT` / `ACTION #N`)
-
-| Element | What it shows |
-|---|---|
-| **Label** | `INIT` for the initial page-load phase. `ACTION #N` for the Nth refresh/action cycle. |
-| **Summary** | `N calls · XX.XKB · NNNms` — total call count, total response payload size, and total duration for that group. Size is omitted when no `content-length` or string body was available. |
-
-#### API log tile (collapsed)
-
-| Element | What it shows |
-|---|---|
-| **`#N` badge** (grey) | Sequential order number within the current screen session. |
-| **`INIT` / `REFRESH` badge** | Phase badge — blue for init, purple for refresh. |
-| **`×N` badge** (amber, only when > 1) | How many times this exact request was called (deduplication count). |
-| **`GET` / `POST` badge** | HTTP method. |
-| **`NNNms`** | Total round-trip duration. |
-| **`⚠ SLOW`** (orange, below duration) | Shown when the call exceeds the slow threshold. |
-| **URL** | Full request URL (selectable). |
-| **Caller name** | The Dart function/method that initiated the call, extracted by the interceptor's stack trace. |
-
-#### API log tile (expanded — Execution Timeline)
-
-Tap any tile to reveal the timeline.
-
-| Step | What it shows |
-|---|---|
-| **Request Sent** | Timestamp when the request left the device (`HH:MM:SS`). |
-| **Server Processing** | `+NNNms` — network + backend time. Orange when slow. |
-| **Payload Response** | `HTTP NNN — XX.XKB` when size is known, otherwise `HTTP NNN — Data synchronized.` |
-| **Slow banner** | Shown at the top of the expanded panel when `isSlow = true`. Displays `Operation took X.XXs — risk of UI jank.` |
-| **Footer** | Screen route · phase, and the caller function name (selectable). |
-
----
-
-### 2.10 Error Log List (ERRORS tab)
-
-Captures unhandled Flutter widget errors and uncaught Dart exceptions. Max 50 errors stored; oldest are dropped.
-
-#### Error log tile (collapsed)
-
-| Element | What it shows |
-|---|---|
-| **`#N` badge** | Sequential error ID (increments globally, never resets within a session). |
-| **`FLUTTER` / `DART` badge** | Source type. `FLUTTER` = caught by `FlutterError.onError` (widget tree errors). `DART` = caught by `PlatformDispatcher.instance.onError` (uncaught async/isolate exceptions). |
-| **Timestamp** | `HH:MM:SS` when the error was caught. |
-| **Error message** | Exception message, up to 2 lines when collapsed. |
-
-#### Error log tile (expanded)
-
-Tap to reveal the full stack trace — first 20 lines, selectable text.
-
----
-
-## 3. Data Lifecycle
-
-| Event | Effect |
-|---|---|
-| Navigate to a new screen | `startSession(route)` is called. FPS history, RAM history, and API logs accumulate under that route key. |
-| Navigate back (pop) | Session data is **not** cleared automatically. It remains visible in the dashboard under that route. |
-| Tap **🧹** in the overlay | Clears everything: API logs, FPS, RAM, jank count, error logs, overlay sparkline history. |
-| Tap **↺** in the dashboard app bar | Same as the clear button. Also resets the screen selector to `/unknown`. |
-| Screen has no data | Charts show "No data for this screen". Log list shows the empty state. |
+Bottom: zoom − / % / + (zooms around the visible centre; double-tap zooms around the tap) and a minimap with the visible area.

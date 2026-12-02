@@ -1,15 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_dev_monitor/flutter_dev_monitor.dart';
+
 import 'screens/home_screen.dart';
+import 'ui/ios_theme.dart';
 
 void main() {
   runApp(const MyApp());
 }
 
-// ── App root ─────────────────────────────────────────────────────────────────
-
 class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+  const MyApp({super.key, this.fontFamily, this.themeMode = ThemeMode.system});
+
+  /// Only set by tests (golden previews need a bundled font).
+  final String? fontFamily;
+
+  final ThemeMode themeMode;
 
   @override
   Widget build(BuildContext context) {
@@ -18,16 +23,9 @@ class MyApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       navigatorObservers: [DevMonitor.observer],
       builder: DevMonitor.builder(),
-      theme: ThemeData(
-        useMaterial3: true,
-        colorScheme: ColorScheme.fromSeed(
-          seedColor: const Color(0xFF6366F1), // Indigo
-          brightness: Brightness.light,
-          primary: const Color(0xFF6366F1),
-          secondary: const Color(0xFF4F46E5),
-          surface: const Color(0xFFF8FAFC),
-        ),
-      ),
+      themeMode: themeMode,
+      theme: buildIosTheme(Brightness.light, fontFamily: fontFamily),
+      darkTheme: buildIosTheme(Brightness.dark, fontFamily: fontFamily),
       home: const HomeScreen(),
     );
   }

@@ -9,6 +9,9 @@ Pod::Spec.new do |s|
   s.source           = { :path => '.' }
   s.source_files     = 'Classes/**/*'
   s.dependency 'Flutter'
+  # Chỉ dùng khi app có WKWebView; weak link: app không dùng webview không
+  # bắt buộc phải có WebKit.
+  s.weak_frameworks = 'WebKit'
   s.platform = :ios, '12.0'
 
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
