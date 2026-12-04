@@ -27,6 +27,8 @@ import '../../widgets/charts/fps_chart.dart';
 import '../../widgets/common/glass.dart';
 import '../../widgets/dashboard/hardware_grid.dart';
 import '../../widgets/dashboard/metrics_bar.dart';
+import '../../widgets/dashboard/thermal_style.dart';
+import '../../../domain/services/thermal_tracker.dart';
 import '../../widgets/common/monitor_theme_scope.dart';
 import '../../widgets/common/monitor_text.dart';
 import '../../widgets/charts/ram_chart.dart';
@@ -61,6 +63,10 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
   late String _selectedScreen;
   bool _chartExpanded = false;
   bool _ramChartExpanded = false;
+
+  /// Phần hiệu năng (RAM, App health, Thời gian tải) mở hay thu gọn — nhớ
+  /// trong phiên chạy app. Mặc định thu gọn: API lên đầu cho tester.
+  static bool _perfExpanded = false;
   String _filterMode = MonitorFilterKeys.defaultFilter;
   String _searchQuery = '';
   bool _apiOldestFirst = false;
@@ -83,12 +89,9 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
     if (_apiOldestFirst) {
       target = _scroll.position.maxScrollExtent;
     } else {
-      final box = _apiListTop.currentContext?.findRenderObject() as RenderBox?;
-      if (box == null || !box.attached) return;
-      final listTop = box.localToGlobal(Offset(0, box.size.height)).dy;
-      final navBottom =
-          MediaQuery.paddingOf(context).top + Glass.controlHeight + 20;
-      target = _scroll.offset + listTop - navBottom;
+      final t = _apiListOffset();
+      if (t == null) return;
+      target = t;
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_scroll.hasClients) return;
@@ -100,6 +103,34 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
         curve: Curves.easeOutCubic,
       );
     });
+  }
+
+  /// Vị trí cuộn đưa đầu danh sách API (ngay dưới bộ lọc) lên sát thanh
+  /// điều hướng; `null` khi chưa dựng xong.
+  double? _apiListOffset() {
+    if (!_scroll.hasClients) return null;
+    final box = _apiListTop.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.attached || !box.hasSize) return null;
+    final listTop = box.localToGlobal(Offset(0, box.size.height)).dy;
+    final navBottom =
+        MediaQuery.paddingOf(context).top + Glass.controlHeight + 20;
+    return _scroll.offset + listTop - navBottom;
+  }
+
+  /// Bàn phím của ô tìm kiếm đang hiện (để chỉ cuộn một lần mỗi lần mở).
+  bool _keyboardShown = false;
+
+  /// Bàn phím hiện lên che nửa dưới màn: cuộn để danh sách API (kết quả
+  /// tìm kiếm) nằm ngay dưới thanh điều hướng, phía trên bàn phím. Chỉ cuộn
+  /// xuống, không kéo ngược nếu đang đọc sâu trong danh sách.
+  void _revealApiListForKeyboard() {
+    final target = _apiListOffset();
+    if (target == null || target <= _scroll.offset) return;
+    _scroll.animateTo(
+      target.clamp(0.0, _scroll.position.maxScrollExtent),
+      duration: const Duration(milliseconds: 300),
+      curve: Curves.easeOutCubic,
+    );
   }
 
   bool _readingInsideList() {
@@ -303,6 +334,15 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
         final pad = MediaQuery.paddingOf(context);
         final keyboard = MediaQuery.viewInsetsOf(context).bottom;
         final navHeight = pad.top + Glass.controlHeight + 20;
+        final keyboardUp = keyboard > 0;
+        if (keyboardUp && !_keyboardShown) {
+          _keyboardShown = true;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (mounted) _revealApiListForKeyboard();
+          });
+        } else if (!keyboardUp) {
+          _keyboardShown = false;
+        }
         return Stack(
           children: [
             CustomScrollView(
@@ -332,24 +372,31 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
                         setState(() => _ramChartExpanded = !_ramChartExpanded),
                     totalRam: _ctrl.totalRam,
                     onPickScreen: () => _openScreenPicker(context),
+                    perfExpanded: _perfExpanded,
+                    onPerfToggle: () =>
+                        setState(() => _perfExpanded = !_perfExpanded),
                   ),
                 ),
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.only(top: 16),
-                    child: AppHealthCard(),
+                if (_perfExpanded) ...[
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.only(top: 16),
+                      child: AppHealthCard(),
+                    ),
                   ),
-                ),
-                SliverToBoxAdapter(
-                  child: _SectionHeader(title: LocaleKeys.dashboardLoadTime.tr),
-                ),
-                SliverToBoxAdapter(
-                  child: MonitorMetricsBar(
-                    screen: _selectedScreen,
-                    activeFilter: _filterMode,
-                    onFilterChanged: (v) => setState(() => _filterMode = v),
+                  SliverToBoxAdapter(
+                    child: _SectionHeader(
+                      title: LocaleKeys.dashboardLoadTime.tr,
+                    ),
                   ),
-                ),
+                  SliverToBoxAdapter(
+                    child: MonitorMetricsBar(
+                      screen: _selectedScreen,
+                      activeFilter: _filterMode,
+                      onFilterChanged: (v) => setState(() => _filterMode = v),
+                    ),
+                  ),
+                ],
                 SliverToBoxAdapter(
                   child: _SectionHeader(
                     title: 'API',
@@ -385,7 +432,15 @@ class _MonitorDashboardPageState extends State<MonitorDashboardPage> {
                     selectedScreen: _selectedScreen,
                     oldestFirst: _apiOldestFirst,
                   ),
-                SliverToBoxAdapter(child: SizedBox(height: pad.bottom + 90)),
+                // Khi bàn phím hiện: đủ chỗ trống để đầu danh sách API cuộn
+                // lên sát thanh điều hướng dù kết quả tìm kiếm ít.
+                SliverToBoxAdapter(
+                  child: SizedBox(
+                    height: keyboardUp
+                        ? MediaQuery.sizeOf(context).height - navHeight
+                        : pad.bottom + 90,
+                  ),
+                ),
               ],
             ),
             Positioned(

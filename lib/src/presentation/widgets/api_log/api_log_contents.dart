@@ -14,13 +14,10 @@ class _RequestContent extends StatelessWidget {
     final siblingInfo = _analyzeSiblingEndpoint(log);
     final effectiveQuery = _extractEffectiveQueryParams(log);
     final bodyMapParams = _extractBodyMapParams(log);
-    final diffKeys = siblingInfo.diffKeys;
     final hasQuery = effectiveQuery.isNotEmpty;
     final hasBody = log.requestBody != null && log.requestBody!.isNotEmpty;
 
     final topContent = [
-      if (siblingInfo.hasMultipleCallsToEndpoint)
-        _SiblingRequestComparisonCard(info: siblingInfo),
       // URL row: label + copy url + copy cURL
       Row(
         crossAxisAlignment: CrossAxisAlignment.center,
@@ -55,29 +52,13 @@ class _RequestContent extends StatelessWidget {
           ],
         ),
       ),
-      if (hasQuery) ...[
+      // Dữ liệu gửi lên: so sánh các lần gọi + tham số (chip / bảng, giá trị
+      // dài thu gọn, chạm để mở) — chỉ ở tab Request, không lặp ở Response.
+      if (hasQuery ||
+          bodyMapParams.isNotEmpty ||
+          siblingInfo.hasMultipleCallsToEndpoint) ...[
         const SizedBox(height: 10),
-        _SectionRow(
-          label: LocaleKeys.apiQueryParamsTitle.trWith({
-            'count': effectiveQuery.length,
-          }),
-          copyText: _fmtParams(effectiveQuery),
-        ),
-        const SizedBox(height: 5),
-        _KVTable(entries: effectiveQuery.entries.toList(), diffKeys: diffKeys),
-      ],
-      if (bodyMapParams.isNotEmpty) ...[
-        const SizedBox(height: 10),
-        _SectionRow(
-          label: LocaleKeys.apiBodyParamsTitle.trWith({
-            'count': bodyMapParams.length,
-          }),
-          copyText: bodyMapParams.entries
-              .map((e) => '${e.key}: ${e.value}')
-              .join('\n'),
-        ),
-        const SizedBox(height: 5),
-        _KVTable(entries: bodyMapParams.entries.toList(), diffKeys: diffKeys),
+        _QuickParamsStrip(log: log),
       ],
     ];
 
@@ -193,18 +174,12 @@ String _noBodyText(ApiLogItem log) {
 class _ResponseContent extends StatelessWidget {
   final ApiLogItem log;
   final bool isFullPage;
-  final VoidCallback? onSwitchToRequestTab;
 
-  const _ResponseContent({
-    required this.log,
-    this.isFullPage = false,
-    this.onSwitchToRequestTab,
-  });
+  const _ResponseContent({required this.log, this.isFullPage = false});
 
   @override
   Widget build(BuildContext context) {
     final hasBody = log.responseBody != null && log.responseBody!.isNotEmpty;
-    final hasParams = _extractAllParamsMap(log).isNotEmpty;
 
     if (isFullPage) {
       return Padding(
@@ -212,11 +187,6 @@ class _ResponseContent extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (hasParams)
-              _QuickParamsStrip(
-                log: log,
-                onOpenRequestTab: onSwitchToRequestTab,
-              ),
             if (hasBody)
               Expanded(
                 child: _BodyBlock(text: log.responseBody!, fillHeight: true),
@@ -240,8 +210,6 @@ class _ResponseContent extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (hasParams)
-            _QuickParamsStrip(log: log, onOpenRequestTab: onSwitchToRequestTab),
           if (hasBody)
             _BodyBlock(text: log.responseBody!)
           else

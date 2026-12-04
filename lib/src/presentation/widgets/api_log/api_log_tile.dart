@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../../domain/entities/api_log_item.dart';
+import '../../../domain/services/param_volatility.dart';
+import '../../../domain/services/status_meaning.dart';
 import '../../../core/l10n/monitor_strings.dart';
 import '../../../core/utils/json_pretty.dart';
 import '../../../core/constants/monitor_constants.dart';
@@ -25,7 +27,8 @@ part 'api_log_shared_widgets.dart';
 part 'api_detail_page.dart';
 
 /// Xem [apiTriggerLabel].
-String _triggerLabel(ApiLogItem l) => apiTriggerLabel(l);
+String _triggerLabel(ApiLogItem l, {bool withWebPage = true}) =>
+    apiTriggerLabel(l, withWebPage: withWebPage);
 
 String _extractCleanPath(String rawUrl) {
   try {
@@ -148,12 +151,16 @@ class _ParamDiffEntry {
   allCallValues;
   final bool isMissingInCurrent;
 
+  /// Chữ ký / nonce / mốc thời gian đổi ở mọi lần gọi ([ParamVolatility]).
+  final bool isVolatile;
+
   const _ParamDiffEntry({
     required this.key,
     required this.currentValue,
     required this.otherValues,
     required this.allCallValues,
     this.isMissingInCurrent = false,
+    this.isVolatile = false,
   });
 }
 
@@ -178,6 +185,17 @@ class _SiblingEndpointInfo {
 
   bool get hasMultipleCallsToEndpoint => siblings.length > 1;
   bool get hasParamDiffs => diffEntries.isNotEmpty;
+
+  /// Khác biệt có ý nghĩa (bỏ chữ ký / mốc thời gian đổi mỗi lần gọi).
+  List<_ParamDiffEntry> get meaningfulDiffs => [
+    for (final e in diffEntries)
+      if (!e.isVolatile) e,
+  ];
+
+  List<_ParamDiffEntry> get volatileDiffs => [
+    for (final e in diffEntries)
+      if (e.isVolatile) e,
+  ];
 }
 
 // ── Cache phân tích "gọi trùng endpoint" ─────────────────────────────────
@@ -295,6 +313,9 @@ _SiblingEndpointInfo _analyzeSiblingEndpointUncached(ApiLogItem log) {
           otherValues: others,
           allCallValues: allVals,
           isMissingInCurrent: isMissing,
+          isVolatile: ParamVolatility.isVolatile(key, [
+            for (final m in siblingParamMaps) m[key],
+          ]),
         ),
       );
     } else if (currentParams.containsKey(key)) {
@@ -308,19 +329,24 @@ _SiblingEndpointInfo _analyzeSiblingEndpointUncached(ApiLogItem log) {
       .toSet();
   final phases = siblingLogs.map((s) => s.phase).toSet();
 
+  // Khác biệt có ý nghĩa lên trước, chữ ký đổi mỗi lần gọi xuống cuối.
+  final orderedDiffs = [
+    for (final e in diffEntries)
+      if (!e.isVolatile) e,
+    for (final e in diffEntries)
+      if (e.isVolatile) e,
+  ];
+
   return _SiblingEndpointInfo(
     siblings: siblingLogs,
     currentCallIndex: currentCallNumber,
     diffKeys: diffKeys,
-    diffEntries: diffEntries,
+    diffEntries: orderedDiffs,
     sameParams: sameParams,
     hasDiffCaller: callers.length > 1,
     hasDiffPhase: phases.length > 1,
   );
 }
-
-Set<String> _findDiffQueryKeys(ApiLogItem log) =>
-    _analyzeSiblingEndpoint(log).diffKeys;
 
 /// Param rỗng / null không có giá trị thông tin trong danh sách → ẩn đi
 /// (vẫn xem đủ trong phần chi tiết khi mở rộng).
@@ -341,282 +367,170 @@ Map<String, String> _visibleListParams(Map<String, String> params) => {
     if (e.key.trim().isNotEmpty && !_isBlankParam(e.value)) e.key: e.value,
 };
 
+/// Số ký tự tối đa của một giá trị trong dòng danh sách.
+const int _listValueMax = 120;
+
+/// Giá trị hiển thị trong dòng danh sách: quá dài thì giữ phần đầu và ghi
+/// rõ còn bao nhiêu ký tự (không dùng "…"); xem đủ trong phần chi tiết.
+String _listValue(String v, {int max = _listValueMax}) {
+  final chars = v.characters;
+  if (chars.length <= max) return v;
+  final hidden = chars.length - max;
+  return '${chars.take(max)} '
+      '${LocaleKeys.apiParamMoreChars.trWith({'count': hidden})}';
+}
+
+/// Giá trị tối đa (ký tự) của một tham số trong dòng danh sách — đủ để nhận
+/// ra, giá trị đầy đủ xem ở phần chi tiết.
+const int _rowValueMax = 40;
+
+/// Dòng tham số dưới tên API — gọn để danh sách hiện được nhiều API:
+/// * gọi nhiều lần với tham số khác nhau: chỉ các tham số KHÁC thật
+///   (`≠n key=giá trị`), không kèm giá trị của các lần khác (xem bảng so
+///   sánh trong chi tiết);
+/// * còn lại: tối đa 3 tham số, bỏ chữ ký / nonce (msToken, X-Bogus…);
+/// * tối đa 2 dòng, giá trị dài thu gọn kèm "+N ký tự", không dùng "…".
 Widget? _buildPayloadRow(BuildContext context, ApiLogItem log) {
   final info = _analyzeSiblingEndpoint(log);
   final allParams = _visibleListParams(_extractAllParamsMap(log));
   final diffColor = MonitorColors.diff;
-  final warnColor = MonitorColors.statusError;
-  final keyColor = MonitorColors.secondaryText;
-  final valColor = MonitorColors.primaryText;
 
-  // Case 1: Duplicate endpoint on the same screen WITH request parameter diffs!
-  if (info.hasMultipleCallsToEndpoint && info.hasParamDiffs) {
-    final List<InlineSpan> spans = [];
-    final visibleDiffs = info.diffEntries.take(3).toList();
-    final remainingDiffs = info.diffEntries.length - visibleDiffs.length;
-
-    for (int i = 0; i < visibleDiffs.length; i++) {
-      final d = visibleDiffs[i];
-      final curStr = d.currentValue;
-      final otherSummary = d.otherValues.isNotEmpty
-          ? d.otherValues
-                .take(2)
-                .map((o) => '#${o.callIndex}: ${o.value}')
-                .join(', ')
-          : '';
-
-      spans.add(
-        TextSpan(
-          text: '${d.key}=',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.5,
-            color: diffColor,
-          ),
-        ),
+  TextStyle mono(double size, Color color, [FontWeight w = FontWeight.w500]) =>
+      TextStyle(
+        fontFamily: 'monospace',
+        fontFamilyFallback: MonitorTextStyle.monoFallback,
+        fontSize: size,
+        color: color,
+        fontWeight: w,
       );
-      spans.add(
-        TextSpan(
-          text: curStr,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.5,
-            color: d.isMissingInCurrent ? warnColor : diffColor,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-      if (otherSummary.isNotEmpty) {
-        spans.add(
-          TextSpan(
-            text: ' ($otherSummary)',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontFamilyFallback: MonitorTextStyle.monoFallback,
-              fontSize: 11.5,
-              color: MonitorColors.secondaryText.withValues(alpha: 0.85),
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        );
-      }
-      if (i < visibleDiffs.length - 1 ||
-          remainingDiffs > 0 ||
-          _visibleListParams(info.sameParams).isNotEmpty) {
-        spans.add(
-          TextSpan(
-            text: '   ',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontFamilyFallback: MonitorTextStyle.monoFallback,
-              fontSize: 12.5,
-              color: MonitorColors.secondaryText.withValues(alpha: 0.45),
-            ),
-          ),
-        );
-      }
+
+  final spans = <InlineSpan>[];
+  void gap() {
+    if (spans.isNotEmpty) {
+      spans.add(TextSpan(text: '   ', style: mono(12.5, diffColor)));
     }
-    if (remainingDiffs > 0) {
-      spans.add(
-        TextSpan(
-          text: LocaleKeys.apiParamMoreDiffs.trWith({'count': remainingDiffs}),
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.0,
-            color: diffColor,
-            fontWeight: FontWeight.w700,
-          ),
-        ),
-      );
-      if (_visibleListParams(info.sameParams).isNotEmpty) {
-        spans.add(
-          TextSpan(
-            text: '   ',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontFamilyFallback: MonitorTextStyle.monoFallback,
-              fontSize: 12.5,
-              color: MonitorColors.secondaryText.withValues(alpha: 0.45),
-            ),
-          ),
-        );
-      }
-    }
-
-    // Append unchanged params inline in subtle text so user sees full context calmly
-    final sameEntries = _visibleListParams(
-      info.sameParams,
-    ).entries.take(2).toList();
-    for (int i = 0; i < sameEntries.length; i++) {
-      final e = sameEntries[i];
-      spans.add(
-        TextSpan(
-          text: '${e.key}=${e.value}',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.0,
-            color: MonitorColors.secondaryText.withValues(alpha: 0.70),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
-      );
-      if (i < sameEntries.length - 1) {
-        spans.add(
-          TextSpan(
-            text: ' · ',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontFamilyFallback: MonitorTextStyle.monoFallback,
-              fontSize: 12.0,
-              color: MonitorColors.secondaryText.withValues(alpha: 0.40),
-            ),
-          ),
-        );
-      }
-    }
-
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(right: 6, top: 0.5),
-          child: MonoText(
-            '≠${info.diffEntries.length}',
-            12.5,
-            color: diffColor,
-            weight: FontWeight.w700,
-          ),
-        ),
-        Expanded(
-          child: RichText(text: TextSpan(children: spans)),
-        ),
-      ],
-    );
   }
 
-  // Case 2 & 3: Single call OR Duplicate endpoint with identical params (subtle, non-intrusive)
-  if (allParams.isNotEmpty || info.hasMultipleCallsToEndpoint) {
-    final entries = allParams.entries.toList();
-    final maxPreview = 4;
-    final visibleEntries = entries.take(maxPreview).toList();
-    final remaining = entries.length - visibleEntries.length;
+  final meaningful = info.hasMultipleCallsToEndpoint
+      ? info.meaningfulDiffs
+      : const <_ParamDiffEntry>[];
+  String? badge;
+  var badgeIsDiff = false;
 
-    final otherIndices = <int>[];
-    if (info.hasMultipleCallsToEndpoint) {
-      for (int i = 0; i < info.siblings.length; i++) {
-        if (i + 1 != info.currentCallIndex) otherIndices.add(i + 1);
-      }
+  if (meaningful.isNotEmpty) {
+    badge = '≠${meaningful.length}';
+    badgeIsDiff = true;
+    for (final d in meaningful.take(3)) {
+      gap();
+      spans
+        ..add(TextSpan(text: '${d.key}=', style: mono(12.5, diffColor)))
+        ..add(
+          TextSpan(
+            text: _listValue(d.currentValue, max: _rowValueMax),
+            style: mono(
+              12.5,
+              d.isMissingInCurrent ? MonitorColors.statusError : diffColor,
+              FontWeight.w700,
+            ),
+          ),
+        );
     }
-    final sameTag = otherIndices.isNotEmpty
-        ? LocaleKeys.apiParamSameAs.trWith({'index': otherIndices.first})
-        : '';
-
-    final List<InlineSpan> spans = [];
-    if (visibleEntries.isEmpty && sameTag.isNotEmpty) {
+    final more = meaningful.length - 3;
+    if (more > 0) {
+      gap();
+      spans.add(
+        TextSpan(
+          text: LocaleKeys.apiParamMoreDiffs.trWith({'count': more}),
+          style: mono(12, diffColor, FontWeight.w700),
+        ),
+      );
+    }
+  } else {
+    // Một lần gọi, hoặc các lần gọi giống nhau (chỉ khác chữ ký).
+    final volatileKeys = {for (final e in info.volatileDiffs) e.key};
+    final entries = [
+      for (final e in allParams.entries)
+        if (!volatileKeys.contains(e.key) &&
+            !ParamVolatility.isSignatureKey(e.key))
+          e,
+    ];
+    if (info.hasMultipleCallsToEndpoint) {
+      final other = info.currentCallIndex == 1 ? 2 : 1;
+      badge = LocaleKeys.apiParamSameAs.trWith({'index': other});
+    }
+    for (final e in entries.take(3)) {
+      gap();
+      spans
+        ..add(
+          TextSpan(
+            text: '${e.key}=',
+            style: mono(12.5, MonitorColors.secondaryText),
+          ),
+        )
+        ..add(
+          TextSpan(
+            text: _listValue(e.value, max: _rowValueMax),
+            style: mono(12.5, MonitorColors.primaryText),
+          ),
+        );
+    }
+    final more = entries.length - 3;
+    if (more > 0) {
+      gap();
+      spans.add(
+        TextSpan(text: '+$more', style: mono(12, MonitorColors.secondaryText)),
+      );
+    }
+    if (spans.isEmpty) {
+      if (badge == null) return null;
       spans.add(
         TextSpan(
           text: LocaleKeys.apiNoParams.tr,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.0,
-            color: MonitorColors.secondaryText.withValues(alpha: 0.65),
-          ),
+          style: mono(12, MonitorColors.secondaryText.withValues(alpha: 0.65)),
         ),
       );
     }
-    for (int i = 0; i < visibleEntries.length; i++) {
-      final entry = visibleEntries[i];
-      final valStr = entry.value;
-
-      spans.add(
-        TextSpan(
-          text: '${entry.key}=',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.5,
-            color: keyColor,
-          ),
-        ),
-      );
-      spans.add(
-        TextSpan(
-          text: valStr,
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.5,
-            color: valColor,
-          ),
-        ),
-      );
-
-      if (i < visibleEntries.length - 1 || remaining > 0) {
-        spans.add(
-          TextSpan(
-            text: '   ',
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontFamilyFallback: MonitorTextStyle.monoFallback,
-              fontSize: 12.5,
-              color: MonitorColors.secondaryText.withValues(alpha: 0.45),
-            ),
-          ),
-        );
-      }
-    }
-
-    if (remaining > 0) {
-      spans.add(
-        TextSpan(
-          text: '+$remaining',
-          style: TextStyle(
-            fontFamily: 'monospace',
-            fontFamilyFallback: MonitorTextStyle.monoFallback,
-            fontSize: 12.0,
-            color: MonitorColors.secondaryText,
-          ),
-        ),
-      );
-    }
-
-    return Row(
-      children: [
-        if (sameTag.isNotEmpty)
-          Padding(
-            padding: const EdgeInsets.only(right: 6),
-            child: MonoText(
-              sameTag,
-              12,
-              color: MonitorColors.secondaryText,
-              weight: FontWeight.w600,
-            ),
-          ),
-        Expanded(
-          child: RichText(text: TextSpan(children: spans)),
-        ),
-      ],
-    );
   }
 
-  return null;
+  return Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      if (badge != null)
+        Padding(
+          padding: const EdgeInsets.only(right: 6, top: 0.5),
+          child: MonoText(
+            badge,
+            badgeIsDiff ? 12.5 : 12,
+            color: badgeIsDiff ? diffColor : MonitorColors.secondaryText,
+            weight: badgeIsDiff ? FontWeight.w700 : FontWeight.w600,
+          ),
+        ),
+      Expanded(
+        child: RichText(
+          text: TextSpan(children: spans),
+          maxLines: 2,
+          // Quá 2 dòng: mờ dần ở cuối (không "…"); xem đủ ở chi tiết.
+          overflow: TextOverflow.fade,
+        ),
+      ),
+    ],
+  );
 }
 
 Widget? _buildCompactPayloadRow(ApiLogItem log) {
   final allParams = _visibleListParams(_extractAllParamsMap(log));
   if (allParams.isNotEmpty) {
-    final diffKeys = _findDiffQueryKeys(log);
+    // Khác biệt có ý nghĩa lên trước; chữ ký đổi mỗi lần gọi xếp sau cùng.
+    final info = _analyzeSiblingEndpoint(log);
+    final diffKeys = {for (final e in info.meaningfulDiffs) e.key};
+    final volatileKeys = {for (final e in info.volatileDiffs) e.key};
+    int rank(String k) => diffKeys.contains(k)
+        ? 0
+        : volatileKeys.contains(k)
+        ? 2
+        : 1;
     final entries = allParams.entries.toList();
-    entries.sort((a, b) {
-      final aDiff = diffKeys.contains(a.key) ? 0 : 1;
-      final bDiff = diffKeys.contains(b.key) ? 0 : 1;
-      return aDiff.compareTo(bDiff);
-    });
+    entries.sort((a, b) => rank(a.key).compareTo(rank(b.key)));
 
     final diffColor = MonitorColors.diff;
     final keyColor = MonitorColors.secondaryText;
@@ -628,7 +542,8 @@ Widget? _buildCompactPayloadRow(ApiLogItem log) {
       final isDiff = diffKeys.contains(entry.key);
       spans.add(
         TextSpan(
-          text: '${entry.key}=${entry.value}',
+          text:
+              '${entry.key}=${_listValue(entry.value, max: ParamVolatility.isSignatureKey(entry.key) ? 12 : _listValueMax)}',
           style: TextStyle(
             fontFamily: 'monospace',
             fontFamilyFallback: MonitorTextStyle.monoFallback,
@@ -685,6 +600,10 @@ class ApiLogTile extends StatefulWidget {
   /// Vẽ đường kẻ phân cách (thụt lề kiểu iOS) dưới dòng. Tắt cho dòng cuối
   /// của một nhóm.
   final bool showDivider;
+
+  /// Bỏ tên trang web khỏi dòng meta (danh sách đã có tiêu đề nhóm theo
+  /// trang web).
+  final bool hideWebPage;
   const ApiLogTile({
     super.key,
     required this.log,
@@ -694,6 +613,7 @@ class ApiLogTile extends StatefulWidget {
     this.compact = false,
     this.showFullUrl = false,
     this.showDivider = true,
+    this.hideWebPage = false,
   });
 
   @override
@@ -792,6 +712,7 @@ class _ApiLogTileState extends State<ApiLogTile> {
                     showScreenBadge: widget.showScreenBadge,
                     lane: widget.lane,
                     showFullUrl: widget.showFullUrl,
+                    hideWebPage: widget.hideWebPage,
                     onTap: () => setState(() => _expanded = !_expanded),
                   ),
             if (_expanded)

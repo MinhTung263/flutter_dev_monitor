@@ -6,6 +6,8 @@ import '../../controllers/monitor_controller.dart';
 import '../../theme/monitor_theme.dart';
 import '../common/glass.dart';
 import '../common/monitor_text.dart';
+import '../../../domain/services/thermal_tracker.dart';
+import 'thermal_style.dart';
 
 String _clock(DateTime t) =>
     '${t.hour.toString().padLeft(2, '0')}:${t.minute.toString().padLeft(2, '0')}:${t.second.toString().padLeft(2, '0')}';
@@ -47,6 +49,7 @@ class _AppHealthCardState extends State<AppHealthCard> {
                         _stallRow(h.stalls),
                         _duplicateRow(h.duplicates),
                         _leakRow(h.ramLeaks),
+                        _thermalRow(h.thermal),
                       ]) ...[_divider(), row],
                     ],
                   )
@@ -74,11 +77,13 @@ class _AppHealthCardState extends State<AppHealthCard> {
           'count': h.ramLeaks.suspects.length,
         }),
       if ((h.coldStartMs ?? 0) >= 4000) LocaleKeys.healthIssueSlowStartup.tr,
+      if (h.thermal.peak.isHot) LocaleKeys.healthIssueHot.tr,
     ];
     final severe =
         h.stalls.total > 0 ||
         h.ramLeaks.suspects.isNotEmpty ||
-        (h.coldStartMs ?? 0) >= 4000;
+        (h.coldStartMs ?? 0) >= 4000 ||
+        h.thermal.peak == ThermalLevel.critical;
     final color = issues.isEmpty
         ? MonitorColors.statusSuccess
         : severe
@@ -193,6 +198,29 @@ class _AppHealthCardState extends State<AppHealthCard> {
               'seconds': DuplicateApiDetector.window.inSeconds,
             })
           : top.join(' · '),
+    );
+  }
+
+  /// Nhiệt máy: mức hiện tại; đã từng nóng thì ghi lúc nào, ở màn nào và
+  /// nhắc FPS thấp có thể do hệ điều hành hạ xung.
+  Widget _thermalRow(ThermalTracker t) {
+    final firstHot = t.firstHotAt;
+    final String detail;
+    if (t.isSimulator) {
+      detail = LocaleKeys.thermalSimulator.tr;
+    } else if (firstHot != null) {
+      detail =
+          '${LocaleKeys.thermalFirstHot.trWith({'time': _clock(firstHot), 'screen': t.firstHotScreen ?? '—'})}'
+          ' · ${LocaleKeys.thermalThrottleNote.tr}';
+    } else {
+      detail = LocaleKeys.thermalDetail.tr;
+    }
+    return _HealthRow(
+      icon: Icons.thermostat_rounded,
+      title: LocaleKeys.thermalTitle.tr,
+      value: t.isSimulator ? '—' : thermalSummary(t),
+      valueColor: t.isSimulator ? null : t.level.color,
+      detail: detail,
     );
   }
 

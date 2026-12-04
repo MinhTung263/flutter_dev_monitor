@@ -240,18 +240,8 @@ class _DetailTabsSection extends StatefulWidget {
 }
 
 class _DetailTabsSectionState extends State<_DetailTabsSection> {
-  late int _tab;
-
-  @override
-  void initState() {
-    super.initState();
-    final log = widget.log;
-    final hasResBody = log.responseBody != null && log.responseBody!.isNotEmpty;
-    final hasReqPayload =
-        (log.requestBody != null && log.requestBody!.isNotEmpty) ||
-        _extractEffectiveQueryParams(log).isNotEmpty;
-    _tab = (hasResBody || !log.isSuccess || !hasReqPayload) ? 1 : 0;
-  }
+  /// Luôn mở sẵn tab Response (0 = Request, 1 = Response).
+  int _tab = 1;
 
   List<String> _buildTabLabels(ApiLogItem log) {
     final paramCount = _extractAllParamsMap(log).length;
@@ -306,11 +296,7 @@ class _DetailTabsSectionState extends State<_DetailTabsSection> {
       case 0:
         return _RequestContent(log: log, isFullPage: isFullPage);
       case 1:
-        return _ResponseContent(
-          log: log,
-          isFullPage: isFullPage,
-          onSwitchToRequestTab: () => setState(() => _tab = 0),
-        );
+        return _ResponseContent(log: log, isFullPage: isFullPage);
       case 2:
         return isFullPage
             ? SingleChildScrollView(child: _TimelineContent(log: log))

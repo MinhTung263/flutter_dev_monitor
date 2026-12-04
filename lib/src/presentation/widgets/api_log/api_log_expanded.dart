@@ -14,20 +14,8 @@ class _ExpandedDetail extends StatefulWidget {
 }
 
 class _ExpandedDetailState extends State<_ExpandedDetail> {
-  late int _tab;
-
-  @override
-  void initState() {
-    super.initState();
-    final log = widget.log;
-    final hasResBody = log.responseBody != null && log.responseBody!.isNotEmpty;
-    final hasReqPayload =
-        (log.requestBody != null && log.requestBody!.isNotEmpty) ||
-        _extractEffectiveQueryParams(log).isNotEmpty;
-    // Open RESPONSE tab by default when response body exists (since QuickParamsStrip
-    // shows request params right above the response!). Otherwise open REQUEST if present.
-    _tab = (hasResBody || !log.isSuccess || !hasReqPayload) ? 1 : 0;
-  }
+  /// Luôn mở sẵn tab Response (0 = Request, 1 = Response).
+  int _tab = 1;
 
   List<String> _buildTabLabels(ApiLogItem log) {
     final paramCount = _extractAllParamsMap(log).length;
@@ -107,10 +95,7 @@ class _ExpandedDetailState extends State<_ExpandedDetail> {
       case 0:
         return _RequestContent(log: log);
       case 1:
-        return _ResponseContent(
-          log: log,
-          onSwitchToRequestTab: () => setState(() => _tab = 0),
-        );
+        return _ResponseContent(log: log);
       case 2:
         return _TimelineContent(log: log);
       case 3:

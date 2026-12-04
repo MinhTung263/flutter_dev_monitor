@@ -13,6 +13,12 @@ class _DashboardHeader extends StatelessWidget {
   final double totalRam;
   final VoidCallback onPickScreen;
 
+  /// Phần hiệu năng (RAM / bộ nhớ, biểu đồ FPS, RAM) đang mở. Mặc định thu
+  /// gọn thành một nút để danh sách API (thứ tester xem nhiều nhất) hiện
+  /// ngay dưới tên màn.
+  final bool perfExpanded;
+  final VoidCallback onPerfToggle;
+
   const _DashboardHeader({
     required this.screen,
     required this.chartData,
@@ -23,6 +29,8 @@ class _DashboardHeader extends StatelessWidget {
     required this.onRamChartToggle,
     required this.totalRam,
     required this.onPickScreen,
+    required this.perfExpanded,
+    required this.onPerfToggle,
   });
 
   @override
@@ -32,6 +40,8 @@ class _DashboardHeader extends StatelessWidget {
         ? null
         : chartData.reduce((a, b) => a + b) / chartData.length;
     final lastRam = ramChartData.isEmpty ? null : ramChartData.last;
+    final t = ctrl.health.thermal;
+    final thermal = t.isSimulator ? ThermalLevel.unknown : t.level;
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
@@ -79,35 +89,53 @@ class _DashboardHeader extends StatelessWidget {
             )
           else
             const SizedBox(height: 10),
-          GlassCard(child: MonitorHardwareGrid(currentScreen: screen)),
-          const SizedBox(height: 10),
-          Row(
+          if (perfExpanded) ...[
+            GlassCard(child: MonitorHardwareGrid(currentScreen: screen)),
+            const SizedBox(height: 10),
+          ],
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
             children: [
+              // Thu gọn: hiện sẵn FPS / RAM để vẫn liếc được hiệu năng.
               _ChartToggle(
-                icon: Icons.speed_rounded,
-                label: 'FPS',
-                value: avgFps == null ? '—' : avgFps.toStringAsFixed(0),
-                expanded: chartExpanded,
-                onTap: onChartToggle,
+                icon: Icons.monitor_heart_outlined,
+                label: LocaleKeys.dashboardPerformance.tr,
+                value: perfExpanded
+                    ? ''
+                    : 'FPS ${avgFps == null ? '—' : avgFps.toStringAsFixed(0)}'
+                          ' · RAM ${lastRam == null ? '—' : fmtMb(lastRam)}'
+                          // Máy ấm / nóng: hiện luôn khi đang thu gọn.
+                          '${thermal.index >= ThermalLevel.fair.index ? ' · ${thermal.label}' : ''}',
+                expanded: perfExpanded,
+                onTap: onPerfToggle,
               ),
-              const SizedBox(width: 8),
-              _ChartToggle(
-                icon: Icons.memory_rounded,
-                label: 'RAM',
-                value: lastRam == null ? '—' : fmtMb(lastRam),
-                expanded: ramChartExpanded,
-                onTap: onRamChartToggle,
-              ),
+              if (perfExpanded)
+                _ChartToggle(
+                  icon: Icons.speed_rounded,
+                  label: 'FPS',
+                  value: avgFps == null ? '—' : avgFps.toStringAsFixed(0),
+                  expanded: chartExpanded,
+                  onTap: onChartToggle,
+                ),
+              if (perfExpanded)
+                _ChartToggle(
+                  icon: Icons.memory_rounded,
+                  label: 'RAM',
+                  value: lastRam == null ? '—' : fmtMb(lastRam),
+                  expanded: ramChartExpanded,
+                  onTap: onRamChartToggle,
+                ),
             ],
           ),
-          if (chartExpanded) ...[
+          if (perfExpanded && chartExpanded) ...[
             const SizedBox(height: 10),
             GlassCard(
               padding: const EdgeInsets.all(8),
               child: FpsChartWidget(history: chartData),
             ),
           ],
-          if (ramChartExpanded) ...[
+          if (perfExpanded && ramChartExpanded) ...[
             const SizedBox(height: 10),
             GlassCard(
               padding: const EdgeInsets.all(8),
@@ -152,8 +180,11 @@ class _ChartToggle extends StatelessWidget {
           Icon(icon, size: 16, color: expanded ? fg : MonitorColors.accent),
           const SizedBox(width: 6),
           BodyText(label, 13, color: fg, weight: FontWeight.w600),
-          const SizedBox(width: 6),
-          BodyText(value, 13, color: sub),
+          if (value.isNotEmpty) ...[
+            const SizedBox(width: 6),
+            // Màn hẹp: giá trị xuống dòng thay vì tràn ra ngoài nút.
+            Flexible(child: BodyText(value, 13, color: sub)),
+          ],
           const SizedBox(width: 2),
           Icon(
             expanded

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 
@@ -46,6 +47,10 @@ abstract final class DevMonitor {
 
   /// Whether the overlay is currently visible.
   static bool get isOverlayVisible => _overlayEnabled.value;
+
+  /// Notifies when the overlay is shown or hidden (including the HUD's own
+  /// hide button) — e.g. to remember the choice across app restarts.
+  static ValueListenable<bool> get overlayListenable => _overlayEnabled;
 
   /// Opens the DevMonitor dashboard page directly.
   static void openDashboard([BuildContext? context]) {

@@ -3,9 +3,11 @@ import '../../../domain/entities/api_log_item.dart';
 
 /// Giai đoạn gọi API để hiển thị: Khởi tạo / Sẵn sàng / Thao tác #n.
 /// "≈" đứng trước khi giai đoạn được đoán theo thời điểm gọi.
-String apiTriggerLabel(ApiLogItem l) {
+/// [withWebPage] = false: bỏ tên trang web (danh sách đã có tiêu đề nhóm
+/// theo trang).
+String apiTriggerLabel(ApiLogItem l, {bool withWebPage = true}) {
   if (l.isWeb) {
-    final page = l.webPageLabel;
+    final page = withWebPage ? l.webPageLabel : null;
     final tracker = l.trackerName;
     final base = page == null ? 'Web' : 'Web · $page';
     final web = switch (l.kind) {

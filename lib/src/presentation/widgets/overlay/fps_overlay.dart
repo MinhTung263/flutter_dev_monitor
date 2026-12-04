@@ -52,6 +52,23 @@ class _FpsOverlayState extends State<FpsOverlay> {
   // ── Frame timing ──────────────────────────────────────────────────────
   bool _isListening = false;
   bool _isDragging = false;
+
+  /// Kéo bị huỷ. Có thể được gọi khi GestureDetector bị gỡ khỏi cây lúc
+  /// đang vẽ khung (chạm mở dashboard / chuyển màn khi còn giữ tay) — lúc
+  /// đó cây widget đang khoá, `setState` sẽ báo lỗi → hẹn sang sau khung.
+  void _onPanCancel() {
+    if (!_isDragging) return;
+    _isDragging = false;
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      binding.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    if (mounted) setState(() {});
+  }
+
   bool _hiddenForDialog = false;
 
   DateTime _lastPublishTime = DateTime.fromMillisecondsSinceEpoch(0);
@@ -530,11 +547,7 @@ class _FpsOverlayState extends State<FpsOverlay> {
                                       );
                                     }
                                   },
-                                  onPanCancel: () {
-                                    setState(() {
-                                      _isDragging = false;
-                                    });
-                                  },
+                                  onPanCancel: _onPanCancel,
                                   onTap: () {
                                     if (isTucked) {
                                       _overlayCtrl.untuck(

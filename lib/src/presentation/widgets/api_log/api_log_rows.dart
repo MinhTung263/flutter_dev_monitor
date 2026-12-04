@@ -12,9 +12,11 @@ class _CollapsedRow extends StatelessWidget {
   final bool showScreenBadge;
   final int? lane;
   final bool showFullUrl;
+  final bool hideWebPage;
   final VoidCallback onTap;
 
   const _CollapsedRow({
+    this.hideWebPage = false,
     required this.log,
     required this.statusColor,
     required this.expanded,
@@ -77,6 +79,7 @@ class _CollapsedRow extends StatelessWidget {
     final timeStr =
         '${ts.hour.toString().padLeft(2, '0')}:${ts.minute.toString().padLeft(2, '0')}:${ts.second.toString().padLeft(2, '0')}';
     final isError = !log.isSuccess;
+    final String? errorMessage = log.errorMessage;
     final statusText = log.statusText;
     final muted = MonitorColors.secondaryText;
     final durationColor = isError
@@ -86,9 +89,12 @@ class _CollapsedRow extends StatelessWidget {
     // Dòng meta: secondaryLabel, ngăn bằng "·". Status: xanh lá khi 2xx,
     // đỏ khi lỗi. "lần i/n" cam khi các lần gọi có params khác nhau.
     final metaStyle = MonitorTextStyle.body(13, color: muted);
+    // Lỗi: kèm ý nghĩa của mã ("401 · Chưa đăng nhập / hết phiên") để
+    // tester đọc được không cần tra mã HTTP. Chậm: nhãn "Chậm" màu cam.
+    final meaning = isError ? StatusMeaning.of(log.statusCode) : null;
     final metaParts = <TextSpan>[
       TextSpan(
-        text: statusText,
+        text: meaning == null ? statusText : '$statusText $meaning',
         style: metaStyle.copyWith(
           color: isError
               ? MonitorColors.statusError
@@ -96,6 +102,14 @@ class _CollapsedRow extends StatelessWidget {
           fontWeight: FontWeight.w600,
         ),
       ),
+      if (!isError && log.isSlow)
+        TextSpan(
+          text: LocaleKeys.apiSlowTag.tr,
+          style: metaStyle.copyWith(
+            color: MonitorColors.statusSlow,
+            fontWeight: FontWeight.w600,
+          ),
+        ),
       if (siblingInfo.hasMultipleCallsToEndpoint)
         TextSpan(
           text: LocaleKeys.apiCallIndex.trWith({
@@ -115,7 +129,7 @@ class _CollapsedRow extends StatelessWidget {
         TextSpan(text: MonitorController.formatRouteName(log.screen)),
       if (log.hasResponseSize) TextSpan(text: log.responseSizeFormatted),
       // Giai đoạn gọi (ngắn); chuỗi hàm gọi đầy đủ ở phần mở rộng.
-      TextSpan(text: _triggerLabel(log)),
+      TextSpan(text: _triggerLabel(log, withWebPage: !hideWebPage)),
     ];
     final metaSpans = <InlineSpan>[];
     for (int i = 0; i < metaParts.length; i++) {
@@ -176,6 +190,17 @@ class _CollapsedRow extends StatelessWidget {
                 ),
               ],
             ),
+            // Câu báo lỗi máy chủ trả về — điều tester cần nhất khi API lỗi.
+            if (errorMessage != null)
+              Padding(
+                padding: const EdgeInsets.only(left: _methodWidth, top: 4),
+                child: BodyText(
+                  _listValue(errorMessage, max: StatusMeaning.maxMessage),
+                  14,
+                  color: MonitorColors.statusError,
+                  weight: FontWeight.w500,
+                ),
+              ),
             if (payloadRow != null)
               Padding(
                 padding: const EdgeInsets.only(left: _methodWidth, top: 5),

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../core/constants/monitor_constants.dart';
 import '../../domain/entities/hardware_snapshot.dart';
+import '../../domain/services/thermal_tracker.dart';
 import 'ios_device_name_resolver.dart';
 
 /// Đọc phần cứng qua MethodChannel của plugin (RAM, lưu trữ, tên máy,
@@ -18,6 +19,7 @@ class HardwareDatasource {
         'getSystemHardware',
       );
       if (data == null) return null;
+      final temp = (data['batteryTemp'] as num?)?.toDouble();
       return HardwareSnapshot(
         ramUsed: (data['ramUsed'] as num?)?.toDouble() ?? 0.0,
         ramTotal: (data['ramTotal'] as num?)?.toDouble() ?? 0.0,
@@ -26,6 +28,13 @@ class HardwareDatasource {
         diskFree: (data['diskFree'] as num?)?.toDouble() ?? 0.0,
         ramIsAppLimit: data['ramIsAppLimit'] == true,
         isSimulator: data['isSimulator'] == true,
+        deviceRam: (data['deviceRam'] as num?)?.toDouble() ?? 0.0,
+        deviceRamFree: (data['deviceRamFree'] as num?)?.toDouble() ?? -1.0,
+        thermal: data.containsKey('thermalState')
+            ? ThermalTracker.fromIos(data['thermalState'] as int?)
+            : ThermalTracker.fromAndroid(data['thermalStatus'] as int?),
+        // Cảm biến không có / lỗi trả về giá trị dưới độ không tuyệt đối.
+        batteryTempC: temp != null && temp > -273 ? temp : null,
       );
     } catch (_) {
       return null;

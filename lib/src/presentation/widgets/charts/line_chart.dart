@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../../../core/l10n/monitor_strings.dart';
 import '../../theme/monitor_theme.dart';
@@ -98,7 +99,18 @@ class _MonitorLineChartState extends State<MonitorLineChart> {
   }
 
   void _endScrub() {
-    if (_scrub != null) setState(() => _scrub = null);
+    if (_scrub == null) return;
+    // Bị huỷ vì biểu đồ đang bị gỡ khỏi cây giữa lúc vẽ khung → cây đang
+    // khoá, không được setState; chỉ xoá trạng thái, vẽ lại sau khung.
+    final binding = SchedulerBinding.instance;
+    if (binding.schedulerPhase == SchedulerPhase.persistentCallbacks) {
+      _scrub = null;
+      binding.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+      return;
+    }
+    setState(() => _scrub = null);
   }
 
   @override

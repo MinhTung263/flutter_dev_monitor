@@ -9,6 +9,7 @@ import '../../core/constants/monitor_constants.dart';
 import '../../core/l10n/monitor_strings.dart';
 import '../theme/monitor_theme.dart';
 import '../../di/monitor_dependencies.dart';
+import '../../domain/entities/hardware_snapshot.dart';
 import '../../domain/repositories/hardware_repository.dart';
 import '../../domain/entities/api_log_item.dart';
 import '../../domain/entities/error_log_item.dart';
@@ -304,6 +305,13 @@ class MonitorController extends ChangeNotifier {
   double get freeDisk => _hardware.freeDisk;
   bool get ramIsAppLimit => _hardware.ramIsAppLimit;
   bool get isSimulator => _hardware.isSimulator;
+
+  /// RAM vật lý cả máy (MB); bản plugin cũ không gửi → dùng [totalRam] khi
+  /// đó không phải giới hạn của app.
+  double get deviceRam => _hardware.deviceRam > 0
+      ? _hardware.deviceRam
+      : (_hardware.ramIsAppLimit ? 0 : _hardware.totalRam);
+  double get deviceRamFree => _hardware.deviceRamFree;
   Map<String, List<double>> get ramHistoryMap => _hardware.ramHistoryMap;
   List<double> get globalRamHistory => _hardware.globalRamHistory;
   String get deviceModel => _hardware.deviceModel;
@@ -311,6 +319,29 @@ class MonitorController extends ChangeNotifier {
   /// API do trang web trong WebView tự gọi (chỉ chạy khi HUD / dashboard
   /// đang hiển thị).
   final WebViewMonitor webViews = WebViewMonitor();
+
+  @visibleForTesting
+  void debugSetHardware(HardwareSnapshot snapshot) {
+    _hardware.update(snapshot, MonitorNavigatorObserver.currentRoute);
+    _recordThermal(snapshot);
+    notifyListeners();
+  }
+
+  /// Ghi mức nóng vào [health] — gán cho màn đang mở (không gán cho
+  /// dashboard của monitor).
+  void _recordThermal(HardwareSnapshot snapshot) {
+    final route = MonitorNavigatorObserver.currentRoute;
+    final onAppScreen =
+        route != MonitorConstants.dashboardRoute &&
+        route != MonitorConstants.unknownRoute &&
+        route.isNotEmpty;
+    health.thermal.record(
+      level: snapshot.thermal,
+      batteryTempC: snapshot.batteryTempC,
+      isSimulator: snapshot.isSimulator,
+      screen: onAppScreen ? formatRouteName(route) : null,
+    );
+  }
 
   @visibleForTesting
   void debugSetDeviceModel(String model) {
@@ -695,7 +726,9 @@ class MonitorController extends ChangeNotifier {
       _alertsDismissed = false;
     }
 
-    if (isMonitoringActive) {
+    // Chỉ API nghiệp vụ mới tính "gọi trùng" (thống kê, tệp tĩnh của
+    // WebView tự gửi lặp lại, không phải lỗi của app).
+    if (isMonitoringActive && item.isApi) {
       final path = Uri.tryParse(item.url)?.path ?? item.url;
       final segs = path.split('/').where((e) => e.isNotEmpty).toList();
       final isDup = health.duplicates.record(
@@ -923,6 +956,7 @@ class MonitorController extends ChangeNotifier {
         MonitorNavigatorObserver.currentRoute,
         selfRamMb: _estimateSelfRamMb(),
       );
+      _recordThermal(snapshot);
       notifyListeners();
     } catch (_) {}
   }

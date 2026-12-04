@@ -1,3 +1,24 @@
+## 2.10.1
+
+### API list easier to read for testers
+- **Errors explained**: failed rows show what the status means (`401 · Not signed in`, `0 · No response`…) and the server's own error message (JSON `message` / `error` / `errors` / `detail`…) in red under the URL. Slow APIs get a **Slow** tag.
+- **Long WebView params stay compact**: rows show at most two lines of params, values clipped with `+N chars` (never `…`). Signatures, nonces and timestamps that change on every call (`msToken`, `X-Bogus`, `_signature`, epoch values…) are recognised and moved to the end, and no longer count as "params differ" between calls.
+- **Request tab** shows the URL, params as chips (long values collapsed, tap to expand, long-press to copy) or as a table, the comparison of repeated calls and the raw body. The **Response tab** shows only the response. Opening an API always starts on Response.
+- APIs of one web page are grouped under a page header instead of repeating the page name on every row.
+- More analytics / telemetry hosts and paths are recognised (TikTok SDK, Datadog, New Relic, `analytics-*` / `log-*` / `mon` hosts, `/g/collect`, `/monitor_browser/`, `/slardar/`…), so they no longer appear as APIs.
+- Duplicate-request detection only runs for APIs while the monitor is active.
+- The performance section of the dashboard is collapsed by default (one line `FPS · RAM`), so the API list starts higher. With the on-screen keyboard open (search), the list scrolls up so results stay visible.
+
+### Device RAM and temperature
+- The RAM tile shows how much the app uses and its share of the device's real RAM, with the device's free memory and the app limit (iOS) underneath.
+- **Device temperature**: the thermal level the OS uses to throttle the CPU / GPU (iOS `thermalState`, Android `currentThermalStatus`) and the battery temperature (Android). The dashboard shows the current level, the hottest screen and when the device first got hot; the health card flags a hot device. Simulators are labelled as not measurable.
+
+### API
+- `DevMonitor.overlayListenable`: notifies when the overlay is shown or hidden (including its own hide button), e.g. to keep it visible across app restarts.
+
+### Fixes
+- No more `setState() … widget tree was locked` when the HUD is removed while a finger is still on it (drag cancel during build); same fix for chart scrubbing.
+
 ## 2.10.0
 
 ### Accurate API time

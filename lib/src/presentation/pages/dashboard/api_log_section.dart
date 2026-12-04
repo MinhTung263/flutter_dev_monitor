@@ -23,20 +23,74 @@ class _SliverApiList extends StatelessWidget {
         itemCount: items.length,
         itemBuilder: (_, i) {
           final item = items[i];
+          // API của WebView: tên trang hiện MỘT lần làm tiêu đề nhóm mỗi khi
+          // đổi trang, thay vì lặp lại ở từng dòng.
+          final page = item.isWeb ? item.webPage : null;
+          final pageHeader =
+              page != null &&
+              (i == 0 || !items[i - 1].isWeb || items[i - 1].webPage != page);
+          final tile = ApiLogTile(
+            key: ValueKey(item.id),
+            log: item,
+            showOrder: false,
+            showScreenBadge: selectedScreen == MonitorConstants.allScreensKey,
+            showDivider: i != last,
+            hideWebPage: page != null,
+          );
           return ClipRRect(
             borderRadius: BorderRadius.vertical(
               top: Radius.circular(i == 0 ? Glass.cardRadius : 0),
               bottom: Radius.circular(i == last ? Glass.cardRadius : 0),
             ),
-            child: ApiLogTile(
-              key: ValueKey(item.id),
-              log: item,
-              showOrder: false,
-              showScreenBadge: selectedScreen == MonitorConstants.allScreensKey,
-              showDivider: i != last,
-            ),
+            child: pageHeader
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      _WebPageHeader(label: item.webPageLabel ?? page),
+                      tile,
+                    ],
+                  )
+                : tile,
           );
         },
+      ),
+    );
+  }
+}
+
+/// Tiêu đề nhóm API theo trang web trong WebView (tên trang / đường dẫn).
+class _WebPageHeader extends StatelessWidget {
+  final String label;
+  const _WebPageHeader({required this.label});
+
+  @override
+  Widget build(BuildContext context) {
+    return ColoredBox(
+      color: MonitorColors.dropdownBg,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 7, 16, 7),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 1),
+              child: Icon(
+                Icons.language_rounded,
+                size: 15,
+                color: MonitorColors.secondaryText,
+              ),
+            ),
+            const SizedBox(width: 6),
+            Expanded(
+              child: BodyText(
+                label,
+                12.5,
+                color: MonitorColors.secondaryText,
+                weight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

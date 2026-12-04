@@ -44,7 +44,7 @@ Framework-agnostic: works with GetX, Provider, Riverpod, Bloc or plain Flutter. 
 
 ```yaml
 dependencies:
-  flutter_dev_monitor: ^2.10.0
+  flutter_dev_monitor: ^2.10.1
   dio: ^5.9.0
 ```
 

@@ -491,6 +491,10 @@
     "en": "Load time",
     "vi": "Thời gian tải"
   },
+  "dashboardPerformance": {
+    "en": "Performance",
+    "vi": "Hiệu năng"
+  },
   "dashboardOldestFirst": {
     "en": "Oldest first",
     "vi": "Cũ trước"
@@ -799,18 +803,6 @@
     "en": "Grid {unit}",
     "vi": "Lưới {unit}"
   },
-  "hwRamLimit": {
-    "en": "limit {value}",
-    "vi": "giới hạn {value}"
-  },
-  "hwRamMac": {
-    "en": "Mac {value}",
-    "vi": "máy Mac {value}"
-  },
-  "hwRamDevice": {
-    "en": "device {value}",
-    "vi": "máy {value}"
-  },
   "hwDeviceFree": {
     "en": "device free {value}",
     "vi": "máy trống {value}"
@@ -818,6 +810,78 @@
   "hwExcludesMonitor": {
     "en": "excl. monitor {value}",
     "vi": "đã trừ phần DevMonitor {value}"
+  },
+  "hwRamApp": {
+    "en": "App RAM",
+    "vi": "RAM app"
+  },
+  "hwRamShareOfDevice": {
+    "en": "{percent}% of {value} device",
+    "vi": "{percent}% của máy {value}"
+  },
+  "hwRamShareOfMac": {
+    "en": "{percent}% of {value} Mac",
+    "vi": "{percent}% của máy Mac {value}"
+  },
+  "hwRamDeviceFree": {
+    "en": "device free {value}",
+    "vi": "máy còn trống {value}"
+  },
+  "hwRamAppLimit": {
+    "en": "app limit {value}",
+    "vi": "giới hạn cho app {value}"
+  },
+  "thermalTitle": {
+    "en": "Device heat",
+    "vi": "Nhiệt máy"
+  },
+  "thermalUnknown": {
+    "en": "Not available",
+    "vi": "Không đo được"
+  },
+  "thermalNormal": {
+    "en": "Normal",
+    "vi": "Bình thường"
+  },
+  "thermalFair": {
+    "en": "Warm",
+    "vi": "Ấm"
+  },
+  "thermalSerious": {
+    "en": "Hot",
+    "vi": "Nóng"
+  },
+  "thermalCritical": {
+    "en": "Very hot",
+    "vi": "Rất nóng"
+  },
+  "thermalSimulator": {
+    "en": "Not measurable on a simulator",
+    "vi": "Không đo được trên simulator"
+  },
+  "thermalBattery": {
+    "en": "battery {value}°C",
+    "vi": "pin {value}°C"
+  },
+  "thermalHottest": {
+    "en": "hottest: {screen} ({level})",
+    "vi": "nóng nhất: {screen} ({level})"
+  },
+  "thermalThrottleNote": {
+    "en": "The OS is throttling CPU/GPU, so low FPS may not be caused by the code",
+    "vi": "Hệ điều hành đang hạ xung CPU/GPU, FPS thấp có thể không do code"
+  },
+  "thermalDetail": {
+    "en": "Heat level reported by the OS, tracked per screen",
+    "vi": "Mức nóng do hệ điều hành báo, ghi theo từng màn"
+  },
+  "thermalFirstHot": {
+    "en": "hot since {time} on {screen}",
+    "vi": "nóng từ {time} ở {screen}"
+  },
+  "healthIssueHot": {
+    "en": "Device hot",
+    "vi": "Máy nóng"
   },
   "hwAppStorage": {
     "en": "App storage",
@@ -845,6 +909,70 @@
   "apiParamSameAs": {
     "en": "Same as #{index}",
     "vi": "Giống #{index}"
+  },
+  "apiParamMoreChars": {
+    "en": "+{count} chars",
+    "vi": "+{count} ký tự"
+  },
+  "statusNoResponse": {
+    "en": "No response (offline, timed out or cancelled)",
+    "vi": "Không có phản hồi (mất mạng, hết giờ hoặc bị huỷ)"
+  },
+  "statusBadRequest": {
+    "en": "Invalid request",
+    "vi": "Dữ liệu gửi lên không hợp lệ"
+  },
+  "statusUnauthorized": {
+    "en": "Not signed in / session expired",
+    "vi": "Chưa đăng nhập / hết phiên"
+  },
+  "statusForbidden": {
+    "en": "No permission",
+    "vi": "Không có quyền"
+  },
+  "statusNotFound": {
+    "en": "Not found",
+    "vi": "Không tìm thấy"
+  },
+  "statusTimeout": {
+    "en": "Server timed out",
+    "vi": "Máy chủ phản hồi quá lâu"
+  },
+  "statusConflict": {
+    "en": "Conflicts with existing data",
+    "vi": "Trùng / xung đột dữ liệu"
+  },
+  "statusTooLarge": {
+    "en": "Request too large",
+    "vi": "Dữ liệu gửi lên quá lớn"
+  },
+  "statusInvalidData": {
+    "en": "Data failed validation",
+    "vi": "Dữ liệu không hợp lệ"
+  },
+  "statusTooMany": {
+    "en": "Too many requests",
+    "vi": "Gọi quá nhiều lần"
+  },
+  "statusUnavailable": {
+    "en": "Server unavailable",
+    "vi": "Máy chủ tạm ngưng"
+  },
+  "statusServerError": {
+    "en": "Server error",
+    "vi": "Lỗi máy chủ"
+  },
+  "statusClientError": {
+    "en": "Request error",
+    "vi": "Lỗi yêu cầu"
+  },
+  "statusRedirect": {
+    "en": "Redirected",
+    "vi": "Chuyển hướng"
+  },
+  "apiSlowTag": {
+    "en": "Slow",
+    "vi": "Chậm"
   },
   "apiNoParams": {
     "en": "No params",
@@ -1151,14 +1279,6 @@
   "apiEndpointUrl": {
     "en": "ENDPOINT URL",
     "vi": "ĐỊA CHỈ URL"
-  },
-  "apiQueryParamsTitle": {
-    "en": "QUERY PARAMS ({count})",
-    "vi": "THAM SỐ TRUY VẤN ({count})"
-  },
-  "apiBodyParamsTitle": {
-    "en": "BODY PARAMS ({count})",
-    "vi": "THAM SỐ NỘI DUNG ({count})"
   },
   "apiRawBody": {
     "en": "RAW BODY",

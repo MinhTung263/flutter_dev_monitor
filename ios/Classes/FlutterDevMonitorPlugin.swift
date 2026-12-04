@@ -137,6 +137,24 @@ public class FlutterDevMonitorPlugin: NSObject, FlutterPlugin {
         group.notify(queue: .main) { result(outputs) }
     }
 
+    /// RAM cả máy còn dùng được (MB): trang trống + trang không hoạt động
+    /// (hệ điều hành thu hồi được ngay). Simulator: của máy Mac. -1 nếu lỗi.
+    private func systemFreeRamMb() -> Double {
+        var stats = vm_statistics64_data_t()
+        var count = mach_msg_type_number_t(
+            MemoryLayout<vm_statistics64_data_t>.size / MemoryLayout<integer_t>.size)
+        let kerr: kern_return_t = withUnsafeMutablePointer(to: &stats) {
+            $0.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
+                host_statistics64(mach_host_self(), HOST_VM_INFO64, $0, &count)
+            }
+        }
+        guard kerr == KERN_SUCCESS else { return -1 }
+        var pageSize: vm_size_t = 0
+        host_page_size(mach_host_self(), &pageSize)
+        let pages = UInt64(stats.free_count) + UInt64(stats.inactive_count)
+        return Double(pages * UInt64(pageSize)) / (1024.0 * 1024.0)
+    }
+
     private func getIosHardwareStats() -> [String: Any] {
         let mb = 1024.0 * 1024.0
         let deviceRam = Double(ProcessInfo.processInfo.physicalMemory) / mb
@@ -231,6 +249,11 @@ public class FlutterDevMonitorPlugin: NSObject, FlutterPlugin {
             "ramUsed": ramUsed,
             "ramTotal": ramTotal,
             "ramIsAppLimit": ramIsAppLimit,
+            "deviceRam": deviceRam,
+            "deviceRamFree": systemFreeRamMb(),
+            // Mức nóng iOS dùng để tự hạ hiệu năng: 0 bình thường, 1 ấm,
+            // 2 nóng, 3 rất nóng. iOS không cho app đọc nhiệt độ (°C).
+            "thermalState": ProcessInfo.processInfo.thermalState.rawValue,
             "isSimulator": isSimulator,
             "appDiskUsed": appDiskUsed,
             "diskTotal": diskTotal,

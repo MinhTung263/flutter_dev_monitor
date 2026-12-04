@@ -3,6 +3,10 @@ package com.flutterdevmonitor.vn
 import android.app.ActivityManager
 import android.app.usage.StorageStatsManager
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.PowerManager
 import android.os.Build
 import android.os.Debug
 import android.os.Environment
@@ -292,6 +296,7 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler, ActivityAware 
     private fun getHardwareStats(): Map<String, Any> {
         val ramUsed = getRamUsedMb()
         val ramTotal = getRamTotalMb()
+        val ramFree = getRamFreeMb()
         val appDiskUsed = getAppDiskUsedMb()
         val diskTotal = getDiskTotalGb()
         val diskFree = getDiskFreeGb()
@@ -299,6 +304,11 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler, ActivityAware 
         return mapOf(
             "ramUsed" to ramUsed,
             "ramTotal" to ramTotal,
+            "deviceRam" to ramTotal,
+            "deviceRamFree" to ramFree,
+            "batteryTemp" to getBatteryTempC(),
+            "thermalStatus" to getThermalStatus(),
+            "isSimulator" to isEmulator,
             "appDiskUsed" to appDiskUsed,
             "diskTotal" to diskTotal,
             "diskFree" to diskFree
@@ -342,6 +352,52 @@ class FlutterDevMonitorPlugin : FlutterPlugin, MethodCallHandler, ActivityAware 
             } catch (_: Exception) {}
         }
         return Math.round(ramUsed * 10.0) / 10.0
+    }
+
+    /// Nhiệt độ pin (°C) từ cảm biến của pin — đọc intent "dính" của hệ
+    /// thống (không đăng ký nhận liên tục, không tốn pin). -1000 nếu lỗi.
+    private fun getBatteryTempC(): Double {
+        try {
+            val intent = applicationContext.registerReceiver(
+                null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+            val tenths = intent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, Int.MIN_VALUE)
+                ?: Int.MIN_VALUE
+            if (tenths != Int.MIN_VALUE) return tenths / 10.0
+        } catch (_: Exception) {}
+        return -1000.0
+    }
+
+    /// Mức nóng hệ thống (Android 10+): 0 không, 1 nhẹ, 2 vừa, 3 nặng,
+    /// 4 nghiêm trọng, 5 khẩn cấp, 6 sắp tắt máy. -1 nếu không hỗ trợ.
+    private fun getThermalStatus(): Int {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) return -1
+        return try {
+            val pm = applicationContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
+            pm?.currentThermalStatus ?: -1
+        } catch (_: Exception) { -1 }
+    }
+
+    /// Emulator: cảm biến nhiệt / pin là giá trị giả cố định.
+    private val isEmulator: Boolean by lazy {
+        val fp = Build.FINGERPRINT.orEmpty()
+        val hw = Build.HARDWARE.orEmpty()
+        fp.startsWith("generic") || fp.contains("emulator") ||
+            hw.contains("goldfish") || hw.contains("ranchu") ||
+            Build.MODEL.orEmpty().contains("sdk_gphone") ||
+            Build.PRODUCT.orEmpty().contains("sdk")
+    }
+
+    /// RAM cả máy còn dùng được (MB) — `MemoryInfo.availMem`; -1 nếu lỗi.
+    private fun getRamFreeMb(): Double {
+        try {
+            val actManager = applicationContext.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
+            val sysMemInfo = ActivityManager.MemoryInfo()
+            actManager?.getMemoryInfo(sysMemInfo)
+            if (sysMemInfo.availMem > 0) {
+                return sysMemInfo.availMem / (1024.0 * 1024.0)
+            }
+        } catch (_: Exception) {}
+        return -1.0
     }
 
     private fun getRamTotalMb(): Double {

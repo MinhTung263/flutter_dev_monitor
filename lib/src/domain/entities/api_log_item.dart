@@ -2,6 +2,7 @@ import 'dart:collection';
 
 import '../../core/l10n/monitor_strings.dart';
 import '../services/api_origin.dart';
+import '../services/status_meaning.dart';
 import '../services/web_pages.dart';
 import '../services/web_trackers.dart';
 import '../services/request_kind.dart';
@@ -144,7 +145,7 @@ class ApiLogItem {
 
   /// Tên dịch vụ thống kê (Google Analytics…) nếu đây là yêu cầu gửi thống
   /// kê, không phải API nghiệp vụ; `null` nếu không phải.
-  late final String? trackerName = WebTrackers.nameOf(url);
+  late final String? trackerName = WebTrackers.nameOf(url, web: isWeb);
 
   bool get isTracker => trackerName != null;
 
@@ -406,6 +407,11 @@ class ApiLogItem {
   String get statusText => statusCode == statusUnknown
       ? '—'
       : (statusCode > 0 ? '$statusCode' : 'ERR');
+
+  /// Câu báo lỗi máy chủ trả về (chỉ với API lỗi), đọc một lần rồi nhớ.
+  late final String? errorMessage = isSuccess
+      ? null
+      : StatusMeaning.serverMessage(responseBody);
 
   /// Whether the request duration exceeded 1000 milliseconds.
   bool get isSlow => duration > 1000;

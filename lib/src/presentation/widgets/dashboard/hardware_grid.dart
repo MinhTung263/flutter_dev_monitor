@@ -5,6 +5,8 @@ import '../../../core/l10n/monitor_strings.dart';
 import '../../controllers/monitor_controller.dart';
 import '../../theme/monitor_theme.dart';
 import '../common/monitor_text.dart';
+import '../../../domain/services/thermal_tracker.dart';
+import 'thermal_style.dart';
 
 /// "1.2 GB" / "475 MB" — đổi đơn vị theo độ lớn, giống Cài đặt của iOS.
 String fmtMb(double mb) {
@@ -21,8 +23,9 @@ String fmtGb(double gb) =>
 
 /// Ba chỉ số thiết bị: RAM app, dung lượng app, cache ảnh.
 ///
-/// * RAM: iOS máy thật so với GIỚI HẠN của app (vượt là bị hệ điều hành kill);
-///   Android / simulator so với RAM cả máy.
+/// * RAM: RAM app đang chiếm so với RAM thật của cả máy (% chiếm), kèm RAM
+///   máy còn trống; iOS máy thật thêm GIỚI HẠN hệ điều hành cấp cho app
+///   (vượt là bị kill) — thanh chuyển cam / đỏ khi gần giới hạn đó.
 /// * Lưu trữ: dung lượng app chiếm; thanh tiến độ là mức đầy của bộ nhớ máy
 ///   (đỏ khi gần đầy) — trước đây so với mốc cố định 2 GB nên hay đỏ oan.
 /// * Ảnh: cache ảnh của Flutter so với giới hạn `imageCache.maximumSizeBytes`.
@@ -40,14 +43,34 @@ class MonitorHardwareGrid extends StatelessWidget {
             ? ctrl.globalRamHistory
             : ctrl.ramHistoryMap[currentScreen] ?? [];
         final ramUsed = samples.isNotEmpty ? samples.last : ctrl.currentRam;
-        final ramTotal = ctrl.totalRam;
-        final ramRatio = ramTotal > 0 ? ramUsed / ramTotal : 0.0;
-        final ramSub = ramTotal <= 0
+        final deviceRam = ctrl.deviceRam;
+        final ramRatio = deviceRam > 0 ? ramUsed / deviceRam : 0.0;
+        final ramSub = deviceRam <= 0
             ? '—'
-            : ctrl.ramIsAppLimit
-            ? LocaleKeys.hwRamLimit.trWith({'value': fmtMb(ramTotal)})
-            : (ctrl.isSimulator ? LocaleKeys.hwRamMac : LocaleKeys.hwRamDevice)
-                  .trWith({'value': fmtMb(ramTotal)});
+            : (ctrl.isSimulator
+                      ? LocaleKeys.hwRamShareOfMac
+                      : LocaleKeys.hwRamShareOfDevice)
+                  .trWith({
+                    'percent': _percent(ramRatio),
+                    'value': fmtMb(deviceRam),
+                  });
+        // Gần giới hạn app (iOS máy thật) mới là nguy cơ bị kill.
+        final limitRatio = ctrl.ramIsAppLimit && ctrl.totalRam > 0
+            ? ramUsed / ctrl.totalRam
+            : null;
+        final ramNotes = [
+          if (ctrl.deviceRamFree >= 0)
+            LocaleKeys.hwRamDeviceFree.trWith({
+              'value': fmtMb(ctrl.deviceRamFree),
+            }),
+          if (ctrl.ramIsAppLimit && ctrl.totalRam > 0)
+            LocaleKeys.hwRamAppLimit.trWith({'value': fmtMb(ctrl.totalRam)}),
+          // RAM hiển thị là của app — đã trừ phần monitor đang giữ.
+          if (ctrl.monitorRam >= 0.05)
+            LocaleKeys.hwExcludesMonitor.trWith({
+              'value': fmtMb(ctrl.monitorRam),
+            }),
+        ];
 
         final totalDisk = ctrl.totalDisk;
         final freeDisk = ctrl.freeDisk;
@@ -63,22 +86,18 @@ class MonitorHardwareGrid extends StatelessWidget {
             ? ctrl.imageCacheMaxMb
             : 100.0;
 
-        return IntrinsicHeight(
+        final grid = IntrinsicHeight(
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               _Stat(
-                label: 'RAM',
+                label: LocaleKeys.hwRamApp.tr,
                 value: fmtMb(ramUsed),
                 sub: ramSub,
                 ratio: ramRatio,
-                warnAt: ctrl.ramIsAppLimit ? 0.7 : 0.85,
-                // RAM hiển thị là của app — đã trừ phần monitor đang giữ.
-                note: ctrl.monitorRam >= 0.05
-                    ? LocaleKeys.hwExcludesMonitor.trWith({
-                        'value': fmtMb(ctrl.monitorRam),
-                      })
-                    : null,
+                warnAt: 0.5,
+                warnRatio: limitRatio,
+                note: ramNotes.isEmpty ? null : ramNotes.join('\n'),
               ),
               const _Divider(),
               _Stat(
@@ -101,9 +120,81 @@ class MonitorHardwareGrid extends StatelessWidget {
             ],
           ),
         );
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            grid,
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              child: Container(height: 0.5, color: MonitorColors.divider),
+            ),
+            _ThermalLine(thermal: ctrl.health.thermal),
+          ],
+        );
       },
     );
   }
+}
+
+/// Dòng "Nhiệt máy": mức nóng hiện tại (+ °C pin trên Android) và màn nóng
+/// nhất trong phiên.
+class _ThermalLine extends StatelessWidget {
+  final ThermalTracker thermal;
+  const _ThermalLine({required this.thermal});
+
+  @override
+  Widget build(BuildContext context) {
+    final t = thermal;
+    final color = t.isSimulator ? MonitorColors.tertiaryText : t.level.color;
+    final hottest = t.isSimulator ? null : t.hottestScreen;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(Icons.thermostat_rounded, size: 18, color: color),
+          const SizedBox(width: 6),
+          BodyText(
+            LocaleKeys.thermalTitle.tr,
+            13,
+            color: MonitorColors.secondaryText,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                BodyText(
+                  thermalSummary(t),
+                  13,
+                  color: t.isSimulator ? MonitorColors.tertiaryText : color,
+                  weight: FontWeight.w600,
+                  textAlign: TextAlign.end,
+                ),
+                if (hottest != null)
+                  BodyText(
+                    LocaleKeys.thermalHottest.trWith({
+                      'screen': hottest.key,
+                      'level': hottest.value.label,
+                    }),
+                    11,
+                    color: MonitorColors.tertiaryText,
+                    textAlign: TextAlign.end,
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// "7" / "0.4" — phần trăm gọn, không hiện "0" khi app chiếm rất ít.
+String _percent(double ratio) {
+  final p = ratio * 100;
+  if (p >= 1) return p.toStringAsFixed(0);
+  return p <= 0 ? '0' : p.toStringAsFixed(1);
 }
 
 class _Divider extends StatelessWidget {
@@ -125,8 +216,13 @@ class _Stat extends StatelessWidget {
   /// Dòng ghi chú phụ (vd. RAM đã trừ phần của monitor).
   final String? note;
 
+  /// Tỉ lệ quyết định màu cảnh báo, khi khác [ratio] (vd. RAM so với giới
+  /// hạn của app trong khi thanh vẽ phần chiếm của cả máy).
+  final double? warnRatio;
+
   const _Stat({
     this.note,
+    this.warnRatio,
     required this.label,
     required this.value,
     required this.sub,
@@ -137,8 +233,10 @@ class _Stat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final r = ratio.clamp(0.0, 1.0).toDouble();
-    final barColor = r >= warnAt
-        ? (r >= (warnAt + 1) / 2
+    final w = warnRatio ?? r;
+    final warnLevel = warnRatio == null ? warnAt : 0.7;
+    final barColor = w >= warnLevel
+        ? (w >= (warnLevel + 1) / 2
               ? MonitorColors.statusError
               : MonitorColors.statusSlow)
         : MonitorColors.accent;

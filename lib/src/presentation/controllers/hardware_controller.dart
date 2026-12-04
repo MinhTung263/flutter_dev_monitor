@@ -13,6 +13,10 @@ class HardwareController {
   double freeDisk = 0.0;
   bool ramIsAppLimit = false;
   bool isSimulator = false;
+
+  /// RAM vật lý cả máy (MB) và phần còn dùng được (MB, âm = không rõ).
+  double deviceRam = 0.0;
+  double deviceRamFree = -1.0;
   String deviceModel = '';
 
   Map<String, List<double>> ramHistoryMap = {};
@@ -38,6 +42,8 @@ class HardwareController {
     freeDisk = snapshot.diskFree;
     ramIsAppLimit = snapshot.ramIsAppLimit;
     isSimulator = snapshot.isSimulator;
+    if (snapshot.deviceRam > 0) deviceRam = snapshot.deviceRam;
+    deviceRamFree = snapshot.deviceRamFree;
 
     globalRamHistory.add(currentRam);
     if (globalRamHistory.length > _maxHistory) {

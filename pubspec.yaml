@@ -1,6 +1,6 @@
 name: flutter_dev_monitor
 description: In-app developer monitor for Flutter. Floating HUD and dashboard for FPS, RAM, Dio API calls, a screen map and app health (freezes, duplicate APIs, leaks).
-version: 2.10.0
+version: 2.10.1
 homepage: https://github.com/MinhTung263/flutter_dev_monitor
 repository: https://github.com/MinhTung263/flutter_dev_monitor
 issue_tracker: https://github.com/MinhTung263/flutter_dev_monitor/issues

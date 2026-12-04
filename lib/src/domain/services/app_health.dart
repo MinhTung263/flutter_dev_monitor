@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'thermal_tracker.dart';
+
 /// Các chỉ số "sức khỏe" mà app nào cũng cần đo (rút từ những lần tối ưu
 /// EasyPOS): gọi API trùng, UI đứng hình (ANR), thời gian khởi động, nghi rò
 /// rỉ RAM theo lượt vào màn. Thuần Dart (không phụ thuộc Flutter) → test được, chi phí gần như 0.
@@ -8,6 +10,7 @@ class AppHealth {
   final DuplicateApiDetector duplicates = DuplicateApiDetector();
   final UiStallDetector stalls = UiStallDetector();
   final RamLeakTracker ramLeaks = RamLeakTracker();
+  final ThermalTracker thermal = ThermalTracker();
 
   /// Từ lúc tiến trình khởi động tới frame đầu tiên (ms); null = chưa đo được.
   int? coldStartMs;
@@ -16,6 +19,7 @@ class AppHealth {
     duplicates.clear();
     stalls.clear();
     ramLeaks.clear();
+    thermal.clear();
   }
 }
 

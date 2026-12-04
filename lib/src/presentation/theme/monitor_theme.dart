@@ -73,6 +73,11 @@ abstract class MonitorColors {
       isDark ? const Color(0xFF30D158) : const Color(0xFF34C759);
   static Color get systemOrange =>
       isDark ? const Color(0xFFFF9F0A) : const Color(0xFFFF9500);
+
+  /// Vàng hệ thống — độ tương phản trên nền sáng thấp, chỉ dùng cho chấm /
+  /// biểu tượng hoặc chữ đậm.
+  static Color get systemYellow =>
+      isDark ? const Color(0xFFFFD60A) : const Color(0xFFD9A400);
   static Color get systemRed =>
       isDark ? const Color(0xFFFF453A) : const Color(0xFFFF3B30);
   static Color get systemPurple =>
